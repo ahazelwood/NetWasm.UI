@@ -138,10 +138,10 @@ internal static class TemplateCompiler
                 ? null
                 : new HashSet<string>(textSlots!.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries), System.StringComparer.Ordinal);
 
-            if (binding is null or { ModelBinding: false, Probe: false } && ReactiveBinds.MayBind(text) && ReactiveBinds.InFile(file) is { } signals)
+            if (binding is null && ReactiveBinds.MayBind(text) && ReactiveBinds.InFile(file) is { } signals)
             {
-                // Without model binding; with it, the property is assigned through a Model<T>.
-                signals.UnionWith(binding?.Signals ?? System.Array.Empty<int>());
+                // Compiled from the text alone. CompileWithTypes gives the binds its types found, and with model binding
+                // the property is assigned through a Model<T>.
                 binding = new BindSettings(false, false, null, null, signals);
             }
 
@@ -421,7 +421,9 @@ internal static class TemplateCompiler
                 type = MirroredPropertyType(bound, model, ct);
             }
 
-            if (!IsAssigned(type))
+            // A [Reactive] property of a type that isn't known yet (another generator declares it) has a signal all the same.
+            var assignable = IsAssigned(type);
+            if (!assignable && type is not (null or { TypeKind: TypeKind.Error }))
             {
                 continue;
             }
@@ -430,7 +432,7 @@ internal static class TemplateCompiler
             {
                 signals.Add(start);
             }
-            else if (modelBinding)
+            else if (modelBinding && assignable)
             {
                 assigned.Add(start);
             }
@@ -946,6 +948,9 @@ internal static class TemplateCompiler
 
     /// <summary>The tracking name of the step that joins the names of the project's properties that may be <c>[Reactive]</c>.</summary>
     public const string ReactiveNamesStep = "ReactiveNames";
+
+    /// <summary>The tracking name of the step that compiles the templates that need types, again on each C# edit.</summary>
+    public const string TypedTemplatesStep = "TypedTemplates";
 
     /// <summary>
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for one class of this project, found by its declaration: those
@@ -1848,8 +1853,8 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .SelectMany(static (p, _) => p.Right ? ReactiveBinds.NamesOf(p.Left.Text, p.Left.Blocks) : System.Array.Empty<string>())
             .Collect();
         var csharpReactive = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => ReactiveBinds.MayBeReactive(node),
-                static (ctx, _) => ((PropertyDeclarationSyntax)ctx.Node).Identifier.ValueText)
+                static (node, _) => ReactiveBinds.NameOf(node) is not null,
+                static (ctx, _) => ReactiveBinds.NameOf(ctx.Node)!)
             .Collect();
         var reactiveNames = templateReactive.Combine(csharpReactive).Combine(reactiveBinds)
             .Select(static (p, _) => p.Right ? string.Join("|", new SortedSet<string>(p.Left.Left.Concat(p.Left.Right), System.StringComparer.Ordinal)) : string.Empty)
@@ -1903,7 +1908,8 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
                 pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots, pair.Left.Left.LazyTypes));
+                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots, pair.Left.Left.LazyTypes))
+            .WithTrackingName(TemplateCompiler.TypedTemplatesStep);
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);

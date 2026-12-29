@@ -13,10 +13,10 @@ namespace NetWasm.UI.Generator;
 /// error, since the binders take a signal and not its value.
 /// </summary>
 /// <remarks>
-/// A property declared in the template's own <c>@code</c> is found from the text (<see cref="InFile"/>), so the
-/// template stays cached while C# code changes. Anything else (<c>item.Done</c>, a property in a C# file, a component's
-/// <c>@bind-Value</c>) needs types, and then the template compiles again on each C# edit. So only a template that binds
-/// a name some partial property has is compiled that way (<see cref="NeedsTypes"/>).
+/// A member the template itself declares is found from the text (<see cref="Members"/>), so the template stays cached
+/// while C# code changes. Anything else (<c>item.Done</c>, a property in a C# file, a component's <c>@bind-Value</c> on a
+/// reactive property) needs types, and then the template compiles again on each C# edit. So only a template that binds a
+/// name some partial property has is compiled that way (<see cref="NeedsTypes"/>).
 /// </remarks>
 internal static class ReactiveBinds
 {
@@ -28,15 +28,33 @@ internal static class ReactiveBinds
     /// </summary>
     public static HashSet<int>? InFile(TemplateFile file)
     {
+        if (!file.CodeBlocks.Any(static b => b.Code.IndexOf("Reactive", System.StringComparison.Ordinal) >= 0))
+        {
+            return null;
+        }
+
         var binds = new List<(TAttribute Attribute, string Name, bool Component)>();
         var locals = new HashSet<string>(System.StringComparer.Ordinal);
         Collect(file.Nodes, binds, locals);
-        return InFile(file, binds, locals);
+        HashSet<int>? found = null;
+        Dictionary<string, bool>? members = null;
+        foreach (var bind in binds)
+        {
+            // A component's property may take the value and not the signal, which its type tells.
+            if (!bind.Component && NamesMember(bind.Attribute, bind.Name, locals)
+                && (members ??= Members(file)).TryGetValue(bind.Name, out var signal) && signal)
+            {
+                (found ??= new HashSet<int>()).Add(bind.Attribute.Start);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
-    /// Whether the template binds a name in <paramref name="names"/> (separated by <c>|</c>) that <see cref="InFile"/>
-    /// can't settle, so that the types decide. False for a template that doesn't parse: its error is reported without them.
+    /// Whether the template binds a name in <paramref name="names"/> (separated by <c>|</c>, see <see cref="NameOf"/>) that
+    /// its text can't settle, so that the types decide. False for a template that doesn't parse: its error is reported
+    /// without them.
     /// </summary>
     public static bool NeedsTypes(string text, string? templateBlocks, string names)
     {
@@ -52,10 +70,19 @@ internal static class ReactiveBinds
             var locals = new HashSet<string>(System.StringComparer.Ordinal);
             Collect(file.Nodes, binds, locals);
             var known = new HashSet<string>(names.Split('|'), System.StringComparer.Ordinal);
-            var settled = InFile(file, binds, locals);
-            foreach (var (attribute, name, _) in binds)
+            Dictionary<string, bool>? members = null;
+            foreach (var (attribute, name, component) in binds)
             {
-                if (known.Contains(name) && settled?.Contains(attribute.Start) != true)
+                if (!known.Contains(name))
+                {
+                    continue;
+                }
+
+                // Settled: a member of the template without a signal behind it (a Signal<T> itself, say), bound as it is,
+                // or one with a signal, unless the type of a component's property decides whether it takes the signal.
+                if (!NamesMember(attribute, name, locals)
+                    || !(members ??= Members(file, known)).TryGetValue(name, out var signal)
+                    || (signal && component))
                 {
                     return true;
                 }
@@ -140,57 +167,93 @@ internal static class ReactiveBinds
     private static bool HasWritableSignal(PropertyDeclarationSyntax p) =>
         ReactiveMember.CheckShape(p) is null && p.AccessorList!.Accessors.All(static a => a.Modifiers.Count == 0);
 
-    private static HashSet<int>? InFile(TemplateFile file, List<(TAttribute Attribute, string Name, bool Component)> binds, HashSet<string> locals)
+    /// <summary>
+    /// What a node gives <see cref="NeedsTypes"/> to know: the name of a property that may be reactive, or <c>=SS</c> for a
+    /// <c>global using SS = Signal&lt;string&gt;;</c>, since a property of that type holds a signal itself. Null for any other node.
+    /// </summary>
+    public static string? NameOf(SyntaxNode node) =>
+        MayBeReactive(node) ? ((PropertyDeclarationSyntax)node).Identifier.ValueText
+        : node is UsingDirectiveSyntax { Alias: { } alias } u && u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && IsBindable(u.Name) ? "=" + alias.Name.Identifier.ValueText
+        : null;
+
+    // Whether a bound expression is Name or this.Name, and Name can only be a member. A variable or slot argument of that
+    // name hides the member somewhere in the template, and the types tell where.
+    private static bool NamesMember(TAttribute attribute, string name, HashSet<string> locals)
     {
-        HashSet<string>? names = null;
-        HashSet<int>? found = null;
-        foreach (var (attribute, name, component) in binds)
-        {
-            // A component's property may take the value and not the signal, which its type tells. A loop variable or slot
-            // argument of the same name hides the property somewhere in the template, and the types tell where.
-            var code = attribute.Code!.Code.Trim();
-            if (component || locals.Contains(name) || (code != name && code != "this." + name))
-            {
-                continue;
-            }
-
-            names ??= Declared(file);
-            if (names.Contains(name))
-            {
-                (found ??= new HashSet<int>()).Add(attribute.Start);
-            }
-        }
-
-        return found;
+        var code = attribute.Code!.Code.Trim();
+        return (code == name || code == "this." + name) && !locals.Contains(name);
     }
 
-    // The [Reactive] properties the component itself declares in @code.
-    private static HashSet<string> Declared(TemplateFile file)
+    // The members the template declares, which hide inherited ones: true for a property with a writable signal behind it.
+    // Left out are those the text can't settle: a partial property without [Reactive], whose class or other part may have
+    // it, and one whose type is an alias in 'known' (the names of NeedsTypes).
+    private static Dictionary<string, bool> Members(TemplateFile file, HashSet<string>? known = null)
     {
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
+        var members = new Dictionary<string, bool>(System.StringComparer.Ordinal);
+        foreach (var p in file.Props)
+        {
+            members[p.Name.Code] = false;
+        }
+
+        foreach (var i in file.Injects)
+        {
+            members[i.Name.Code] = false;
+        }
+
+        var aliases = SignalAliases(file);
         foreach (var block in file.CodeBlocks)
         {
-            if (block.Code.IndexOf("Reactive", System.StringComparison.Ordinal) < 0)
-            {
-                continue;
-            }
-
             var root = (ClassDeclarationSyntax)((CompilationUnitSyntax)CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}").GetRoot()).Members[0];
             foreach (var member in root.Members)
             {
-                if (member is PropertyDeclarationSyntax p && ReactiveMember.Find(p) is not null && HasWritableSignal(p) && !IsBindable(p.Type)
-                    && TemplateReactive.Classify(p.Type).Kind is not (CollectionKind.List or CollectionKind.Dictionary))
+                if (member is FieldDeclarationSyntax field)
                 {
-                    names.Add(p.Identifier.ValueText);
+                    foreach (var variable in field.Declaration.Variables)
+                    {
+                        members[variable.Identifier.ValueText] = false;
+                    }
+                }
+                else if (member is PropertyDeclarationSyntax p)
+                {
+                    var reactive = ReactiveMember.Find(p) is not null;
+                    var alias = ((p.Type as NullableTypeSyntax)?.ElementType ?? p.Type) is IdentifierNameSyntax id ? id.Identifier.ValueText : null;
+                    if (!reactive && p.Modifiers.Any(SyntaxKind.PartialKeyword))
+                    {
+                        continue;
+                    }
+
+                    var signal = reactive && HasWritableSignal(p) && !IsBindable(p.Type) && (alias is null || !aliases.Contains(alias))
+                        && TemplateReactive.Classify(p.Type).Kind is not (CollectionKind.List or CollectionKind.Dictionary);
+                    if (!signal || alias is null || known?.Contains("=" + alias) != true)
+                    {
+                        members[p.Identifier.ValueText] = signal;
+                    }
                 }
             }
         }
 
-        return names;
+        return members;
+    }
+
+    // The names the template's @using gives to a signal, field or model type: @using SS = Signal<string>.
+    private static HashSet<string> SignalAliases(TemplateFile file)
+    {
+        var aliases = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var u in file.Usings)
+        {
+            if (u.Code.IndexOf('=') >= 0
+                && SyntaxFactory.ParseCompilationUnit("using " + u.Code + ";").Usings.FirstOrDefault() is { Alias: { } alias } directive
+                && IsBindable(directive.Name))
+            {
+                aliases.Add(alias.Name.Identifier.ValueText);
+            }
+        }
+
+        return aliases;
     }
 
     // A property that holds a signal, field or model: @bind binds that one, as it always did.
-    private static bool IsBindable(TypeSyntax type)
+    private static bool IsBindable(TypeSyntax? type)
     {
         if (type is NullableTypeSyntax nullable)
         {
@@ -214,7 +277,8 @@ internal static class ReactiveBinds
         _ => null,
     };
 
-    // Every @bind and @bind-Prop with the name its expression ends in, and the names of loop variables and slot arguments.
+    // Every @bind and @bind-Prop with the name its expression ends in, and the names of the template's variables: of loops,
+    // slot arguments and 'case' patterns. A pattern variable of an '@if' condition isn't in scope in its block.
     private static void Collect(IEnumerable<TNode> nodes, List<(TAttribute Attribute, string Name, bool Component)> binds, HashSet<string> locals)
     {
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see TemplateEmitter.EmitNode
@@ -227,7 +291,7 @@ internal static class ReactiveBinds
                     {
                         if (a.Name == "context" && a.Segments.Count == 1)
                         {
-                            locals.Add(a.Segments[0].Text.Trim());
+                            locals.Add(a.Segments[0].Text.Trim().TrimStart('@'));
                         }
                         else if (a.Code is not null && (a.Name == "@bind" || a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
                             && BoundName(SyntaxFactory.ParseExpression(a.Code.Code)) is { } name)
@@ -246,20 +310,35 @@ internal static class ReactiveBinds
 
                     break;
                 case TSwitch cases:
+                    AddVariables(cases.Value.Code + "\n) { default: break; }", locals);
                     foreach (var c in cases.Cases)
                     {
+                        foreach (var label in c.Labels)
+                        {
+                            AddVariables("0) { case " + label.Code + "\n: break; }", locals);
+                        }
+
                         Collect(c.Body, binds, locals);
                     }
 
                     break;
                 case TForeach loop:
-                    locals.Add(loop.Variable);
+                    locals.Add(loop.Variable.TrimStart('@'));   // '@Draft' declares 'Draft'
                     Collect(loop.Body, binds, locals);
                     break;
                 case TRender { Fallback: { } fallback }:
                     Collect(fallback, binds, locals);
                     break;
             }
+        }
+    }
+
+    // The variables the value or a label of an '@switch' declares: 'case Signal<string> Draft', '{ Key: var k }', 'when x is T y'.
+    private static void AddVariables(string afterSwitch, HashSet<string> locals)
+    {
+        foreach (var variable in SyntaxFactory.ParseStatement("switch (" + afterSwitch).DescendantNodes().OfType<SingleVariableDesignationSyntax>())
+        {
+            locals.Add(variable.Identifier.ValueText);
         }
     }
 }

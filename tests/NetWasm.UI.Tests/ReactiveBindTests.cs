@@ -40,7 +40,7 @@ public class ReactiveBindTests
             protected override Node Build() => Html.P();
         }
 
-        public partial class Host { [Reactive("")] public partial string Behind { get; set; } }
+        public partial class Host { [Reactive("")] public partial string Behind { get; set; } public object Obj { get; } = new Signal<string>(""); }
         """;
 
     private const string Code = """
@@ -136,6 +136,51 @@ public class ReactiveBindTests
     }
 
     [Theory]
+    [InlineData("@foreach (var @Draft in Names) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> Draft: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> @Draft: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Pair) { case { Key: Signal<string> Draft }: <input @bind=\"Draft\" /> }")]
+    // The body is compiled with the value and the 'when' condition in scope too.
+    [InlineData("@switch (Obj) { case object o when o is Signal<string> Draft: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Make(out var Draft)) { case { } made: <input @bind=\"Draft\" /> }")]
+    public void A_variable_of_the_template_hides_the_property_of_its_name(string markup)
+    {
+        var r = Compile("<div>" + markup + "<input @bind=\"Draft\" /></div>"
+            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public KeyValuePair<object, int> Pair { get; } = new(new Signal<string>(\"\"), 0); private static object Make(out Signal<string> s) => s = new(\"\"); public Item One"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("(Draft)", r.Source);
+        Assert.Contains("(DraftSignal)", r.Source);   // outside: the property's
+    }
+
+    [Theory]
+    [InlineData("@using SS = NetWasm.UI.Reactive.Signal<string>\n", "")]                 // in the template
+    [InlineData("", "global using SS = NetWasm.UI.Reactive.Signal<string>;\n")]          // for the project
+    public void A_property_whose_type_is_an_alias_of_a_signal_is_bound_as_it_is(string templateUsing, string globalUsing)
+    {
+        var r = Compile(
+            templateUsing + "<div><input @bind=\"Al\" /></div>\n@code { [Reactive] public partial SS Al { get; set; } }",
+            globalUsing: globalUsing);
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("(Al)", r.Source);
+    }
+
+    // "Kind" has a type that only another generator declares. The types are read for One.Name, and must not lose it.
+    [Fact]
+    public void A_property_of_a_type_not_known_yet_still_binds_its_signal()
+    {
+        var r = Compile("<div><input @bind=\"Kind\" /><input @bind=\"One.Name\" /></div>"
+            + Code.Replace("public Item One", "[Reactive] public partial MadeLater Kind { get; set; } public Item One"));
+
+        Assert.Empty(r.Template);
+        Assert.Contains("(KindSignal)", r.Source);
+        Assert.Contains("(One.NameSignal)", r.Source);
+    }
+
+    [Theory]
     [InlineData("One.Plain")]     // [NotReactive]: no signal
     [InlineData("One.Locked")]    // private set: its signal is read-only
     public void A_property_without_a_writable_signal_is_still_an_error(string bound)
@@ -185,8 +230,47 @@ public class ReactiveBindTests
     [InlineData("<input @bind=\"One.Name\" />", "", false)]
     [InlineData("<p>@One.Name</p>", "Name|Draft", false)]
     [InlineData("<input @bind=\"One.Name\" /><p>", "Name|Draft", false)]     // doesn't parse
+    // The names are those of properties in other classes: a member of the template itself is found from its text.
+    [InlineData("<input @bind=\"Own\" />", "Own", false)]
+    [InlineData("<input @bind=\"this.Own\" />", "Own", false)]
+    [InlineData("<Box @bind-Value=\"Own\" />", "Own", false)]
+    [InlineData("<input @bind=\"raw\" />", "raw", false)]
+    [InlineData("<input @bind=\"Given\" />", "Given", false)]                // @prop
+    [InlineData("<input @bind=\"Service\" />", "Service", false)]            // @inject
+    [InlineData("<input @bind=\"Behind\" />", "Behind", true)]               // in the component's C# file
+    [InlineData("<input @bind=\"Split\" />", "Split", true)]                 // may be marked in the C# file
+    [InlineData("@foreach (var Own in Raws) { <input @bind=\"Own\" /> }", "Own", true)]
+    [InlineData("@switch (One) { case { } Own: <input @bind=\"Own\" /> }", "Own", true)]
     public void Only_a_template_that_binds_a_reactive_name_needs_types(string markup, string names, bool expected) =>
-        Assert.Equal(expected, ReactiveBinds.NeedsTypes("<div>" + markup + "</div>" + Code, null, names));
+        Assert.Equal(expected, ReactiveBinds.NeedsTypes(
+            "@prop string Given;\n@inject Raw Service\n<div>" + markup + "</div>"
+            + Code.Replace("public Item One", "private Signal<string> raw = new(\"\"); public partial string Split { get; set; } public Item One"), null, names));
+
+    // A template that binds its own signal compiles from its text, also while another class has a [Reactive] property of
+    // that name: with types, every such template would compile again on each C# edit.
+    [Theory]
+    [InlineData("Name", false)]
+    [InlineData("One.Name", true)]
+    public void Editing_other_CSharp_does_not_compile_a_template_that_binds_its_own_signal(string bound, bool compiledAgain)
+    {
+        var parse = new CSharpParseOptions(LanguageVersion.Preview);
+        var other = CSharpSyntaxTree.ParseText("class Other { int a; }", parse);
+        var compilation = CSharpCompilation.Create("T", new[] { CSharpSyntaxTree.ParseText(Types, parse), other }, References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var template = "<div><input @bind=\"" + bound + "\" /></div>\n@code { public Signal<string> Name { get; } = new(\"\"); public Item One { get; } = new(); }";
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[] { new InMemoryText("C:\\p\\Host.nwui", template) },
+            parse,
+            new Options(new Dictionary<string, string> { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\" }),
+            new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("class Other { int b; }", parse)));
+
+        var ran = driver.GetRunResult().Results[0].TrackedSteps.TryGetValue(TemplateCompiler.TypedTemplatesStep, out var steps)
+            && steps.Any(s => s.Outputs.Any(o => o.Reason != IncrementalStepRunReason.Cached));
+        Assert.Equal(compiledAgain, ran);
+    }
 
     private sealed record Result(string Source, IReadOnlyList<Diagnostic> Template, IReadOnlyList<Diagnostic> CSharp);
 
@@ -217,12 +301,12 @@ public class ReactiveBindTests
         return MetadataReference.CreateFromImage(dll.ToArray());
     }
 
-    private static Result Compile(string template, bool modelBinding = false, MetadataReference? library = null, string? component = null)
+    private static Result Compile(string template, bool modelBinding = false, MetadataReference? library = null, string? component = null, string globalUsing = "")
     {
         var parse = new CSharpParseOptions(LanguageVersion.Preview);
         var compilation = CSharpCompilation.Create(
             "T",
-            new[] { CSharpSyntaxTree.ParseText(Types, parse, path: "C:\\p\\Types.cs") },
+            new[] { CSharpSyntaxTree.ParseText(globalUsing + Types, parse, path: "C:\\p\\Types.cs") },
             library is null ? References() : References().Append(library),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var options = new Dictionary<string, string>
