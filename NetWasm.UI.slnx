@@ -38,6 +38,9 @@
       <BuildDependency Project="samples/Ssr/Ssr.Client/Ssr.Client.csproj" />
       <BuildDependency Project="samples/Ssr/Ssr.AspNetCore/Ssr.AspNetCore.csproj" />
     </Project>
+    <Project Path="samples/Darkroom/Darkroom.csproj" />
+    <Project Path="samples/Darkroom.Contracts/Darkroom.Contracts.csproj" />
+    <Project Path="samples/Darkroom.Filters/Darkroom.Filters.csproj" />
     <Project Path="samples/Tsp/Tsp.csproj" />
     <Project Path="samples/Tsp.Contracts/Tsp.Contracts.csproj" />
     <Project Path="samples/Tsp.Solver/Tsp.Solver.csproj" />

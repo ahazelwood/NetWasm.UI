@@ -28,6 +28,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ModelsBench` with `ModelsDriver` in a browser) times one edit in a keyed list of 1,000 and
   10,000 rows by a new list, a `SignalList<T>` and `[Reactive]` items; see
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
+- `samples/Darkroom`: a photo editor (#386) with light and color sliders, a tone curve, looks, undo, a divider between
+  before and after, and saving in full size. A pool of workers edits strips of the photo as `byte[]`; a small JavaScript
+  module opens, shows and saves it. The project site publishes it at `/darkroom/`.
 - Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
   of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
   most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell

@@ -44,6 +44,8 @@
          (ModelCasesTests); the benchmarks only time them. -->
     <AdditionalFiles Include="..\..\benchmarks\Shared\ModelsApp.nwui" Link="Benchmarks\ModelsApp.nwui" />
     <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
+    <!-- The Darkroom sample's filter, looks and tone curve: plain C#, tested here (DarkroomTests). -->
+    <Compile Include="..\..\samples\Darkroom.Filters\PhotoFilter.cs;..\..\samples\Darkroom\Look.cs;..\..\samples\Darkroom\ToneCurve.cs" Link="Darkroom\%(Filename)%(Extension)" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

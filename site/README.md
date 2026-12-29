@@ -44,7 +44,7 @@ pwsh site/build.ps1 -Serve      # http://localhost:8080/
 ```
 
 `-Tsp` also publishes the route optimizer sample under `/tsp/`, and `-KeptPages` the kept pages
-sample under `/kept-pages/`; `-SkipClient` reuses the last `Site.Client` publish when only docs
+sample under `/kept-pages/` and `-Darkroom` the darkroom under `/darkroom/`; `-SkipClient` reuses the last `Site.Client` publish when only docs
 or the generator changed. The dev server applies the headers from [`staticwebapp.config.json`](staticwebapp.config.json), including the Content
 Security Policy, so problems show up locally.
 

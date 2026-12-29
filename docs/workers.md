@@ -95,6 +95,9 @@ In a `.nwui` template, use `@inject ISolver Solver` instead (see [Services](serv
 - [`samples/Tsp`](../samples/Tsp) is a larger example: a route optimizer (traveling salesman, up
   to 10,000 points) where a pool of workers streams shorter tours as an `IAsyncEnumerable` and the
   page stays responsive. It runs at [netui.dev/tsp/](https://netui.dev/tsp/).
+- [`samples/Darkroom`](../samples/Darkroom) edits photos in a pool: each worker gets a strip of the
+  photo as a `byte[]`, and a save reports its progress and can be stopped. It runs at
+  [netui.dev/darkroom/](https://netui.dev/darkroom/).
 
 ## Projects
 

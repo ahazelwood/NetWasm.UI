@@ -1,0 +1,11 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The interface shared by the app (samples/Darkroom) and the worker (samples/Darkroom.Filters). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Darkroom.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers\NetWasm.UI.Workers.csproj" />
+  </ItemGroup>
+</Project>

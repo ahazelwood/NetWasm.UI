@@ -1,0 +1,76 @@
+/* Neutral greys all round: a tint next to a photo changes how its colors look. The amber is a darkroom's safe light. */
+:root {
+  color-scheme: dark;
+  --room: #262626;
+  --panel: #303030;
+  --rule: #4d4d4d;
+  --ink: #ededed;
+  --soft: #b8b8b8;
+  --lamp: #f2b13c;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--room); color: var(--ink); font: 1rem/1.45 "Segoe UI", system-ui, sans-serif; }
+h1, p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--rule); border-radius: 4px; padding: .4rem .85rem; min-height: 2.5rem; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { color: #858585; cursor: default; }
+button.main { background: var(--lamp); border-color: var(--lamp); color: #241800; }
+button.main:disabled { opacity: .5; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+a { color: inherit; }
+
+.darkroom { min-height: 100dvh; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 21rem; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; padding: .6rem 1.5rem; border-bottom: 1px solid var(--rule); }
+h1 { font-size: 1.25rem; }
+.name { flex: 1 1 10rem; color: var(--soft); overflow-wrap: anywhere; }
+
+main { padding: 1.5rem; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .9rem; min-width: 0; }
+.problem { background: #55301f; padding: .6rem 1rem; border-radius: 4px; }
+.problem:empty { display: none; }
+
+/* As wide as fits, but never so wide that its height pushes the looks off the screen. */
+.photo { position: relative; width: min(100%, calc((100dvh - 17rem) * var(--w) / var(--h))); min-width: min(100%, 14rem); aspect-ratio: var(--w) / var(--h); }
+.photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#after { clip-path: inset(0 0 0 var(--at)); }
+/* The slider covers the photo, so it can be dragged from anywhere. What the user sees is the line under it. */
+#divider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; appearance: none; }
+#divider::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
+#divider::-moz-range-thumb { width: 1px; height: 100%; border: 0; }
+.line { position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+.line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 1.75rem; height: 1.75rem; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0006; }
+#divider:focus-visible + .line { background: var(--lamp); }
+#divider:focus-visible + .line::after { background: var(--lamp); }
+
+.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; width: 100%; max-width: 46rem; }
+.looks button { padding: 0; border: 0; text-align: left; font-size: .875rem; color: var(--soft); }
+.looks canvas { display: block; width: 100%; height: 4rem; object-fit: cover; margin-bottom: .25rem; background: var(--panel); }
+.looks button[aria-pressed=true] { color: var(--lamp); }
+.looks button[aria-pressed=true] canvas { outline: 2px solid var(--lamp); }
+.credit { width: 100%; max-width: 46rem; font-size: .875rem; color: var(--soft); }
+
+aside { background: var(--panel); padding: 1.1rem 1.4rem; }
+.histogram, .curve { display: block; width: 100%; }
+.histogram { height: 5rem; isolation: isolate; }
+.histogram path { mix-blend-mode: screen; }
+.red { fill: #c8463c; }
+.green { fill: #4d9a54; }
+.blue { fill: #3f78c9; }
+.curve { margin: .9rem 0; border: 1px solid var(--rule); overflow: visible; cursor: grab; touch-action: none; }
+.curve:active { cursor: grabbing; }
+.grid { stroke: var(--rule); stroke-width: 10; }
+.tones { fill: none; stroke: var(--lamp); stroke-width: 20; }
+.curve circle { fill: var(--ink); }
+.curve circle:focus-visible { outline: none; stroke: var(--lamp); stroke-width: 30; }
+.setting { display: grid; grid-template-columns: 5.6rem 1fr 2.4rem; gap: .75rem; align-items: center; min-height: 2.2rem; }
+.setting input { width: 100%; margin: 0; accent-color: var(--ink); height: 1.5rem; }
+.setting output { text-align: right; font-variant-numeric: tabular-nums; }
+#reset { margin-top: .75rem; }
+
+@media (max-width: 52rem) {
+  .darkroom { grid-template: auto auto auto / minmax(0, 1fr); }
+  main { padding: 1rem; }
+  .photo { width: 100%; }
+  .looks { grid-template-columns: repeat(5, 5.5rem); overflow-x: auto; padding: 3px; }
+  .setting { min-height: 2.75rem; }
+}

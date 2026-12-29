@@ -3,11 +3,13 @@
 #   pwsh site/build.ps1 -Serve     build, then serve on http://localhost:8080/
 #   pwsh site/build.ps1 -Tsp       also publish samples/Tsp under /tsp/
 #   pwsh site/build.ps1 -KeptPages also publish samples/KeptPages under /kept-pages/
+#   pwsh site/build.ps1 -Darkroom  also publish samples/Darkroom under /darkroom/
 param(
     [switch]$Serve,
     [int]$Port = 8080,
     [switch]$Tsp,
     [switch]$KeptPages,
+    [switch]$Darkroom,
     [switch]$SkipClient
 )
 
@@ -29,6 +31,11 @@ if ($KeptPages) {
     dotnet publish "$root/samples/KeptPages" -c Release -p:NetWasmOptimization=Oz
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $generatorArgs += @('--kept-pages', "$root/samples/KeptPages/bin/Release/net10.0-netwasm/publish")
+}
+if ($Darkroom) {
+    dotnet publish "$root/samples/Darkroom" -c Release -p:NetWasmOptimization=Oz
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $generatorArgs += @('--darkroom', "$root/samples/Darkroom/bin/Release/net10.0-netwasm/publish")
 }
 if ($Serve) { $generatorArgs += @('--serve', "$Port") }
 

@@ -1,0 +1,50 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- A photo darkroom. Published to netui.dev/darkroom/ by .github/workflows/site.yml. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <!-- Names of exception types only, for error messages: the app reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
+    <RootNamespace>Darkroom</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\Darkroom.Contracts\Darkroom.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers\NetWasm.UI.Workers.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers.Generator\NetWasm.UI.Workers.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <!-- Publishes the filter into browser/workers/Darkroom.Filters/, where AddWorkerPool loads it from. -->
+    <ProjectReference Include="..\Darkroom.Filters\Darkroom.Filters.csproj" NetWasmWorker="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\eventdata.mjs" Module="nwui.eventdata" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keep.mjs" Module="nwui.keep" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\pointer.mjs" Module="nwui.pointer" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capture.mjs" Module="nwui.capture" />
+    <NetWasmJavaScriptModule Include="canvas.mjs" Module="darkroom.canvas" />
+    <Content Include="index.html;app.mjs;darkroom.css;karystos.jpg" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Publish-time preload tags, as the NwUi.Browser package adds them for consumers. -->
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
+  <!-- Adds the nwui.workers module, as the NwUi.Workers package does for consumers. -->
+  <Import Project="..\..\src\NetWasm.UI.Workers\build\NetWasm.UI.Workers.targets" />
+</Project>

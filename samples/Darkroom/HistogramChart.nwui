@@ -1,0 +1,37 @@
+@* How many pixels have each tone, for red, green and blue. *@
+@using System
+@inject PhotoDesk Desk
+
+<svg class="histogram" viewBox="0 0 64 100" preserveAspectRatio="none" role="img" aria-label="Histogram of the edited photo">
+    <path class="red" d="@PathOf(0)"></path>
+    <path class="green" d="@PathOf(1)"></path>
+    <path class="blue" d="@PathOf(2)"></path>
+</svg>
+
+@code {
+    private string PathOf(int color)
+    {
+        if (Desk.Histogram is not { } bars)
+        {
+            return "M0 100";
+        }
+
+        // Pure black and white are left out of the scale: a burnt-out sky would flatten everything else.
+        var most = 1;
+        for (var i = 0; i < bars.Count; i++)
+        {
+            if (i % PhotoDesk.Bars is not 0 and not PhotoDesk.Bars - 1)
+            {
+                most = Math.Max(most, bars[i]);
+            }
+        }
+
+        var path = "M0 100";
+        for (var i = 0; i < PhotoDesk.Bars; i++)
+        {
+            path += " V" + (100 - Math.Min(100, (int)(100L * bars[color * PhotoDesk.Bars + i] / most))) + " H" + (i + 1);
+        }
+
+        return path + " V100 Z";
+    }
+}

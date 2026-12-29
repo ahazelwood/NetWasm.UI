@@ -321,6 +321,15 @@ public sealed class TspServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/Darkroom</c>: photos edited in strips by a pool of workers.</summary>
+public sealed class DarkroomServerFixture : AppServerFixture
+{
+    public DarkroomServerFixture()
+        : base("Darkroom")
+    {
+    }
+}
+
 /// <summary>
 /// Runs <c>samples/Ssr/Ssr.AspNetCore</c>: pages rendered to HTML by ASP.NET Core (NwUi.Server) and hydrated by the
 /// browser app.
@@ -463,7 +472,7 @@ public sealed class WasiRenderCollection : ICollectionFixture<WasiRenderServerFi
 }
 
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<BoardServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<KeptPagesServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<BoardServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<KeptPagesServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>, ICollectionFixture<DarkroomServerFixture>
 {
     public const string Name = "app";
 }

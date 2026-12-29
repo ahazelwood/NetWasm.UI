@@ -1,0 +1,146 @@
+@* The darkroom: the photo with a divider between before and after, looks to start from, and the settings. PhotoDesk
+   holds the edit; canvas.mjs opens, shows and saves the photo. *@
+@using System
+@using NetWasm.UI.Dom
+@inject PhotoDesk Desk
+
+<div class="darkroom">
+    <header>
+        <h1>Darkroom</h1>
+        <p class="name" id="name">@NameText</p>
+        <button id="undo" type="button" disabled="@(!Desk.CanUndo)" @onclick="Desk.Undo()">Undo</button>
+        <button id="redo" type="button" disabled="@(!Desk.CanRedo)" @onclick="Desk.Redo()">Redo</button>
+        <button id="open" type="button" @onclick="CanvasJs.Pick()">Open photo</button>
+        @if (Desk.Saved < 0) {
+            <button id="save" type="button" class="main" disabled="@(Desk.Width == 0)" @onclick="OnSave()">Save photo</button>
+        } else {
+            <button id="stop" type="button" class="main" @onclick="Desk.CancelSave()">Stop saving (@Desk.Saved%)</button>
+        }
+    </header>
+    <main>
+        <p class="problem" id="problem" role="alert">@Desk.Problem</p>
+        <div class="photo" style="@PhotoStyle">
+            <canvas id="before" role="img" aria-label="The photo before editing"></canvas>
+            <canvas id="after" role="img" aria-label="The photo after editing"></canvas>
+            <input id="divider" type="range" min="0" max="100" value="@divider.Value" aria-label="Divider between before and after"
+                   @oninput="(DomEvent e) => divider.Value = Number(e.Value)" />
+            <i class="line" aria-hidden="true"></i>
+        </div>
+        <div class="looks" role="group" aria-label="Looks">
+            @foreach (var choice in Choices) {
+                <button type="button" aria-pressed="@(Desk.Current == choice.Look)" @onclick="Desk.Set(choice.Look)" @key="choice.Id">
+                    <canvas id="@choice.Id" aria-hidden="true"></canvas>
+                    @choice.Name
+                </button>
+            }
+        </div>
+        <p class="credit">
+            Photos stay in your browser. Drop or paste one anywhere on the page.
+            The sample: <a href="https://commons.wikimedia.org/wiki/File:Bourtzi_castle_harbour_Karystos_Euboea_Greece.jpg">Bourtzi castle, Karystos</a> by Jebulon,
+            Wikimedia Commons, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.
+        </p>
+    </main>
+    <aside aria-label="Settings">
+        <HistogramChart />
+        <CurveEditor />
+        @foreach (var setting in Settings) {
+            <label class="setting" @key="setting.Name">
+                <span>@setting.Name</span>
+                <input type="range" min="@setting.Min" max="100" value="@setting.Get(Desk.Current)"
+                       @oninput="(DomEvent e) => Desk.Change(setting.With(Desk.Current, Number(e.Value)))" @onchange="Desk.Done()" />
+                <output>@setting.Get(Desk.Current)</output>
+            </label>
+        }
+        <button id="reset" type="button" disabled="@(Desk.Current == Look.Original)" @onclick="Desk.Set(Look.Original)">Reset everything</button>
+    </aside>
+</div>
+
+@code {
+    private sealed record Choice(string Id, string Name, Look Look);
+
+    private sealed record Setting(string Name, int Min, Func<Look, int> Get, Func<Look, int, Look> With);
+
+    private static readonly Choice[] Choices = MakeChoices();
+
+    private static readonly Setting[] Settings =
+    [
+        new("Exposure", -100, l => l.Exposure, (l, v) => l with { Exposure = v }),
+        new("Contrast", -100, l => l.Contrast, (l, v) => l with { Contrast = v }),
+        new("Highlights", -100, l => l.Highlights, (l, v) => l with { Highlights = v }),
+        new("Shadows", -100, l => l.Shadows, (l, v) => l with { Shadows = v }),
+        new("Warmth", -100, l => l.Warmth, (l, v) => l with { Warmth = v }),
+        new("Saturation", -100, l => l.Saturation, (l, v) => l with { Saturation = v }),
+        new("Vignette", 0, l => l.Vignette, (l, v) => l with { Vignette = v }),
+        new("Grain", 0, l => l.Grain, (l, v) => l with { Grain = v }),
+    ];
+
+    private readonly Signal<int> divider = new(35);
+
+    private string NameText => Desk.Width == 0 ? "" : Desk.Name + ", " + Desk.Width + " × " + Desk.Height;
+
+    // The photo keeps its shape and place while it loads: 1800 by 1099 is the sample.
+    private string PhotoStyle =>
+        "--at:" + divider.Value + "%;--w:" + (Desk.Width == 0 ? 1800 : Desk.Width) + ";--h:" + (Desk.Height == 0 ? 1099 : Desk.Height);
+
+    partial void OnInit()
+    {
+        var photos = CanvasJs.OnPhoto(name => Scheduler.Batch(() => Desk.Opened(name)));
+        OnCleanup(photos.Dispose);
+        OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+Z Meta+Z Ctrl+Shift+Z Meta+Shift+Z Ctrl+Y");
+
+        // The canvases must be on the page to draw on.
+        OnMount(() => _ = Desk.OpenSampleAsync());
+    }
+
+    private void OnSave() => _ = Desk.SaveAsync();
+
+    private void OnKey(DomEvent e)
+    {
+        if (!e.Ctrl && !e.Meta)
+        {
+            return;
+        }
+
+        if (e.Key is "z" or "Z")
+        {
+            if (e.Shift)
+            {
+                Desk.Redo();
+            }
+            else
+            {
+                Desk.Undo();
+            }
+        }
+        else if (e.Key is "y" or "Y" && e.Ctrl)
+        {
+            Desk.Redo();
+        }
+    }
+
+    // What a range input gives: digits with perhaps a minus sign.
+    private static int Number(string text)
+    {
+        var value = 0;
+        foreach (var c in text)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                value = value * 10 + (c - '0');
+            }
+        }
+
+        return text.StartsWith('-') ? -value : value;
+    }
+
+    private static Choice[] MakeChoices()
+    {
+        var choices = new Choice[Look.Ready.Length];
+        for (var i = 0; i < choices.Length; i++)
+        {
+            choices[i] = new Choice("look-" + i, Look.Ready[i].Name, Look.Ready[i].Look);
+        }
+
+        return choices;
+    }
+}

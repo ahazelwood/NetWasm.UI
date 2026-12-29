@@ -1,0 +1,109 @@
+@* The tone curve. Drag a point, or move it with the arrow keys. *@
+@using System
+@inject PhotoDesk Desk
+
+<svg @ref="box" class="curve" viewBox="0 0 2550 1800" role="group" aria-label="Tone curve"
+     @onpointerdown="OnDown" @onpointermove="OnMove" @onlostpointercapture="OnUp">
+    <path class="grid" d="M638 0V1800M1275 0V1800M1913 0V1800M0 450H2550M0 900H2550M0 1350H2550"></path>
+    <path class="tones" d="@CurvePath"></path>
+    @foreach (var i in Points) {
+        <circle r="50" cx="@(Point(i).In * 10)" cy="@Down(Point(i).Out)" tabindex="0" role="slider" data-point="@i"
+                aria-label="@Names[i]" aria-valuemin="0" aria-valuemax="255" aria-valuenow="@Point(i).Out"
+                @onkeydown="(DomEvent e) => OnKey(e, i)" @onkeydown:preventKeys="ArrowUp ArrowDown ArrowLeft ArrowRight" @key="i"></circle>
+    }
+</svg>
+
+@code {
+    private static readonly int[] Points = [0, 1, 2, 3, 4];
+    private static readonly string[] Names = ["Black", "Shadows", "Middle tones", "Highlights", "White"];
+
+    private int? pointer;
+    private int dragged;
+
+    private string CurvePath
+    {
+        get
+        {
+            var values = ToneCurve.Values(Desk.Current.Curve);
+            var path = "M0 " + Down(values[0]);
+            for (var i = 5; i < 256; i += 5)
+            {
+                path += "L" + i * 10 + " " + Down(values[i]);
+            }
+
+            return path;
+        }
+    }
+
+    private CurvePoint Point(int index) => Desk.Current.Curve[index];
+
+    // White is at the top. Ten units a tone, so that whole numbers draw a smooth line.
+    private static int Down(int tone) => 1800 - tone * 1800 / 255;
+
+    private void OnDown(DomEvent e)
+    {
+        if (pointer is not null || e.Button != 0)
+        {
+            return;
+        }
+
+        // The nearest point from left to right, so nobody has to hit a small circle.
+        var (tone, _) = At(e);
+        dragged = 0;
+        for (var i = 1; i < Points.Length; i++)
+        {
+            if (Math.Abs(Point(i).In - tone) < Math.Abs(Point(dragged).In - tone))
+            {
+                dragged = i;
+            }
+        }
+
+        pointer = e.PointerId;
+        box.SetPointerCapture(e.PointerId);
+        OnMove(e);
+    }
+
+    private void OnMove(DomEvent e)
+    {
+        if (pointer is not null && e.PointerId == pointer)
+        {
+            var (tone, becomes) = At(e);
+            Desk.Change(Desk.Current.WithPoint(dragged, tone, becomes));
+        }
+    }
+
+    private void OnUp(DomEvent e)
+    {
+        if (e.PointerId == pointer)
+        {
+            pointer = null;
+            Desk.Done();
+        }
+    }
+
+    private void OnKey(DomEvent e, int index)
+    {
+        var (right, up) = e.Key switch
+        {
+            "ArrowUp" => (0, 1),
+            "ArrowDown" => (0, -1),
+            "ArrowRight" => (1, 0),
+            "ArrowLeft" => (-1, 0),
+            _ => (0, 0),
+        };
+        if (right != 0 || up != 0)
+        {
+            var step = e.Shift ? 10 : 2;
+            var point = Point(index);
+            Desk.Set(Desk.Current.WithPoint(index, point.In + right * step, point.Out + up * step));
+        }
+    }
+
+    private (int Tone, int Becomes) At(DomEvent e)
+    {
+        var place = box.GetRect();
+        return place.Width <= 0 || place.Height <= 0
+            ? (0, 0)
+            : ((int)((e.ClientX - place.X) / place.Width * 255), (int)((1 - (e.ClientY - place.Y) / place.Height) * 255));
+    }
+}
