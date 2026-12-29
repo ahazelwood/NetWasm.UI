@@ -11,7 +11,7 @@
     <p id="status">@Status()</p>
     <p><button id="clicks" @onclick="() => clicks.Value++">Clicked @clicks times</button></p>
 
-    <h2>State, JSON and streams</h2>
+    <h2>State, objects and streams</h2>
     <p>
         <button id="runs" @onclick="() => _ = RunsAsync()">Counts started</button>
         <button id="stats" @onclick="() => _ = StatsAsync()">Stats for 1–100</button>

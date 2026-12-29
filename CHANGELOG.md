@@ -40,6 +40,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `Html.OnFormReset(control, handler)` (#227) tells a control that keeps its value in a signal that its
+  form was reset, after the browser reset its own inputs. It has its own module, `nwui.formreset`,
+  bundled only into apps that use it; an app that supplies its own browser modules needs it then
+  (docs/embedding.md). `TestRenderer.ResetForm(form)` resets a form in a test. See "Follow a form
+  reset" in docs/forms.md.
 - `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
   there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
   with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
@@ -69,6 +74,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- Workers: a `[WorkerContract]` can send your own classes, records and structs, `decimal`, dates and
+  times, `Guid`, enums, lists and dictionaries without a `JsonContext`, which used to be error `NWUI101`.
+  Generated code sends them as bytes, so the app and the worker no longer need System.Text.Json's
+  serializer for them: `samples/Workers` and `samples/Tsp` are less than half their size. A contract
+  with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
+  fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
+  or wait forever. See "Send your own types" in docs/workers.md.
 - `NwUi.AspNetCore`: `dotnet publish` compresses the client files with Brotli at its smallest size, and
   `MapNetWasmUI` sends those files to browsers that accept them. A .NET 10 server that compressed per
   request at the default level sent 214 KB of JavaScript and Wasm for `samples/Counter`, and now sends
@@ -117,7 +129,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
 - Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
-  changes them, and tag and attribute names are read once per page.
+  changes them, and most tag and attribute names that repeat on a long page are read once.
 - Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again

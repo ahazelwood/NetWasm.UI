@@ -17,5 +17,6 @@ public static partial class Program
         app.Mount<KeyedThrowDemo>("#keyed-throw");
         app.Mount<TargetDemo>("#target");
         app.Mount<TimeDemo>("#time");
+        app.Mount<FormResetDemo>("#form-reset");
     }
 }
