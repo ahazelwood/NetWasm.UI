@@ -40,6 +40,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `Html.OnFormReset(control, handler)` (#227) tells a control that keeps its value in a signal that its
+  form was reset, after the browser reset its own inputs. It has its own module, `nwui.formreset`,
+  bundled only into apps that use it; an app that supplies its own browser modules needs it then
+  (docs/embedding.md). `TestRenderer.ResetForm(form)` resets a form in a test. See "Follow a form
+  reset" in docs/forms.md.
 - `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
   there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
   with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
