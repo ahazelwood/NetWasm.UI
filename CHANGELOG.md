@@ -52,8 +52,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   that don't use it download nothing for it. An app that supplies its own browser modules and uses it
   needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
   docs/js-interop.md.
-- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
-  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -101,9 +99,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   say which one it means, and an extension method of its own `Is(this DomEvent, string)` is no
   longer called: the new method replaces it without a warning. An app that passes its own `nwui.dom`
   and uses `:keys` also passes the new module `nwui.keys`; see docs/embedding.md.
+- `Watch(() => value, (now, before) => …)` calls code when one value changes, with the new and the old
+  value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
+  the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
+  value it read changes, so `OnInit` no longer has to create the effect. See "Run code when something
+  changes" in docs/reactivity.md, which also explains when to use neither. A method `Watch` of your own
+  that takes the same arguments and comes from `using static` is now ambiguous (CS0121): call it by its
+  class name.
 
 ### Changed
 
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
   brought the base library's widening array copy into the Wasm module. No behavior or API change.
 - The template generator writes each template's holes next to its HTML, so an app whose templates are all
@@ -151,6 +158,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
+  formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
+  one can also catch its exception on every update, not only the first time.
 - Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
   number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
   unless the user changed them. Handlers that don't read the event, such as
