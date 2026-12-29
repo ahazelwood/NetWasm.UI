@@ -90,6 +90,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
+- Keys by name: `Keys.Enter`, `Keys.Space`, `Keys.ArrowDown` and the others are constants for
+  `e.Key`. `e.Is("k")` compares a key, a character in either case; `e.Is(Keys.Enter,
+  EventModifiers.Ctrl)` wants exactly those modifiers; `e.CtrlOrMeta` is Ctrl, or Cmd on a Mac. In
+  templates, `@onkeydown:keys="Enter Space"` runs the handler for those keys only, and
+  `:preventDefault` with it leaves every other key alone. See "Keys and shortcuts" in
+  docs/components.md. An app with a type of its own called `Keys` in another namespace may have to
+  say which one it means, and an extension method of its own `Is(this DomEvent, string)` is no
+  longer called: the new method replaces it without a warning. An app that passes its own `nwui.dom`
+  and uses `:keys` also passes the new module `nwui.keys`; see docs/embedding.md.
 - `Watch(() => value, (now, before) => …)` calls code when one value changes, with the new and the old
   value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
   the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
