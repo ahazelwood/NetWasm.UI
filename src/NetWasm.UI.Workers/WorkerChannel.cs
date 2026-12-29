@@ -133,7 +133,7 @@ public sealed class WorkerChannel : IDisposable
     /// <summary>
     /// Streams the items of a worker method that returns <see cref="IAsyncEnumerable{T}"/>. <paramref name="start"/> stages
     /// the arguments and invokes the worker; <paramref name="take"/> reads one item. Leaving the loop early cancels the
-    /// worker's enumeration.
+    /// worker's enumeration, and so does an item that can't be read: the loop throws after the items before it.
     /// </summary>
     public async IAsyncEnumerable<T> Stream<T>(Func<WorkerCall, Task> start, Func<T> take, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -142,7 +142,15 @@ public sealed class WorkerChannel : IDisposable
         TaskCompletionSource<bool>? signal = null;
         call.Item = () =>
         {
-            items.Enqueue(take());
+            try
+            {
+                items.Enqueue(take());
+            }
+            catch (Exception e)
+            {
+                call.Fail(e);
+            }
+
             signal?.TrySetResult(true);
         };
         call.Track();
@@ -174,6 +182,11 @@ public sealed class WorkerChannel : IDisposable
 
                     yield return item;
                     continue;
+                }
+
+                if (call.Failure is { } failure)
+                {
+                    throw failure;
                 }
 
                 if (done.IsCompleted)

@@ -42,23 +42,47 @@ public sealed class WorkerCall
 
     internal Action? Item { get; set; }
 
-    /// <summary>Reports the worker's progress notifications to <paramref name="progress"/>, read with <paramref name="take"/>.</summary>
+    // Set when a notification can't be read. A throw in the browser's callback would never reach the caller, so the call
+    // keeps the exception and ends with it. Later notifications are dropped.
+    internal WorkerException? Failure { get; private set; }
+
+    /// <summary>
+    /// Reports the worker's progress notifications to <paramref name="progress"/>, read with <paramref name="take"/>. One
+    /// that can't be read stops the worker, and the call fails.
+    /// </summary>
     public void OnProgress<T>(IProgress<T>? progress, Func<T> take)
     {
         if (progress is not null)
         {
-            Progress = () => progress.Report(take());
+            Progress = () =>
+            {
+                T value;
+                try
+                {
+                    value = take();
+                }
+                catch (Exception e)
+                {
+                    Fail(e);
+                    Stop();
+                    return;
+                }
+
+                progress.Report(value);
+            };
             Active[Id] = this;
         }
     }
 
     private static void Dispatch(int callId, int channel)
     {
-        if (Active.TryGetValue(callId, out var call))
+        if (Active.TryGetValue(callId, out var call) && call.Failure is null)
         {
             (channel == 0 ? call.Progress : call.Item)?.Invoke();
         }
     }
+
+    internal void Fail(Exception e) => Failure = e as WorkerException ?? new WorkerException(e.Message, e);
 
     /// <summary>Awaits the worker's result; maps cancellation to the worker and failures to <see cref="WorkerException"/>.</summary>
     public async Task<T> Complete<T>(Task<T> task, CancellationToken cancellationToken)
@@ -66,7 +90,8 @@ public sealed class WorkerCall
         var cancelled = false;
         try
         {
-            return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var result = await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return Failure is null ? result : throw Failure;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && !task.IsCompleted)
         {
@@ -74,9 +99,9 @@ public sealed class WorkerCall
             Cancel(task);
             throw;
         }
-        catch (Exception e) when (e is not OperationCanceledException and not WorkerException)
+        catch (Exception e) when (Failure is not null || e is not OperationCanceledException and not WorkerException)
         {
-            throw new WorkerException(e.Message, e);
+            throw Failure ?? new WorkerException(e.Message, e);
         }
         finally
         {
@@ -109,16 +134,27 @@ public sealed class WorkerCall
         }
     }
 
-    internal void Cancel(Task running)
+    private void Stop()
     {
         if (channel.TerminateOnCancel)
         {
             Js.Terminate(Handle);
+        }
+        else
+        {
+            Js.Cancel(Handle, Id);
+        }
+    }
+
+    internal void Cancel(Task running)
+    {
+        Stop();
+        if (channel.TerminateOnCancel)
+        {
             End();
             return;
         }
 
-        Js.Cancel(Handle, Id);
         // The worker is still busy until the call stops; a pool lends it out again only then.
         _ = EndWhenSettled(running);
     }

@@ -74,6 +74,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- Workers: a `[WorkerContract]` can send your own classes, records and structs, `decimal`, dates and
+  times, `Guid`, enums, lists and dictionaries without a `JsonContext`, which used to be error `NWUI101`.
+  Generated code sends them as bytes, so the app and the worker no longer need System.Text.Json's
+  serializer for them: `samples/Workers` and `samples/Tsp` are less than half their size. A contract
+  with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
+  fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
+  or wait forever. See "Send your own types" in docs/workers.md.
 - `NwUi.AspNetCore`: `dotnet publish` compresses the client files with Brotli at its smallest size, and
   `MapNetWasmUI` sends those files to browsers that accept them. A .NET 10 server that compressed per
   request at the default level sent 214 KB of JavaScript and Wasm for `samples/Counter`, and now sends
