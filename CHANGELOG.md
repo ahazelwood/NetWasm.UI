@@ -116,6 +116,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
   when they went.
+- Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
+  their number, and closing a long `Select` takes less.
 
 ### Fixed
 

@@ -572,7 +572,7 @@ internal sealed class MenuState
 
     public void Unregister(MenuItemEntry entry)
     {
-        items.Remove(entry);
+        DomOrder.Remove(items, entry);
         if (Active.Peek() == entry)
         {
             Active.Value = null;
