@@ -1355,6 +1355,7 @@ internal sealed class TemplateParser
         pos++;
         if (pos < s.Length && s[pos] == '@')
         {
+            attr.HasAt = true;
             pos++;
         }
 
@@ -1376,6 +1377,7 @@ internal sealed class TemplateParser
 
     private Directive ParseUnquotedCode(TAttribute attr)
     {
+        attr.HasAt = s[pos] == '@';
         var seg = ParseCodeSegment(attr);
         return new Directive(seg.Text, seg.Start);
     }

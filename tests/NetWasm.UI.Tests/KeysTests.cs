@@ -93,6 +93,17 @@ public class KeysTests : RendererTest
         Fire(row, Press("Enter"));
         Assert.Equal(new[] { "event Escape", "up", "y" }, host.Log);
 
+        // The Enter that commits an input method's text isn't the app's.
+        host.Log.Clear();
+        Dom.LiveComposes = true;
+        Fire(Input("all"), Press("Enter"));
+        Fire(Input("event"), Press("Escape"));
+        Fire(row, Press("Enter"));
+        Assert.Empty(host.Log);
+        Dom.LiveComposes = false;
+        Fire(row, Press("Enter"));
+        Assert.Equal(new[] { "y" }, host.Log);
+
         // The browser prevents the same keys, and no others.
         var (handler, listener) = Assert.Single(Input("event").Listeners);
         Assert.Equal((byte)ListenerFlags.PreventDefaultKeys, listener.Flags);

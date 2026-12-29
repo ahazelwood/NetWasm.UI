@@ -322,6 +322,7 @@ public static class TemplateRuntime
     /// Whether <paramref name="keys"/> names the key of <paramref name="e"/>, by the rules of
     /// <see cref="Dom.ListenerFlags.PreventDefaultKeys"/>. The template compiler has checked the list and put one space
     /// between its keys. Read in place on each event, as it is short and a parsed copy would be kept for every listener.
+    /// Never while an input method composes text: the Enter that commits it would send a half-written message.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool IsKey(string keys, DomEvent e)
@@ -357,7 +358,8 @@ public static class TemplateRuntime
             if (((e.Modifiers ^ modifiers) & ~EventModifiers.Shift) == 0 && (e.Shift || (modifiers & EventModifiers.Shift) == 0)
                 && IsKeyName(keys, name, end - name, e))
             {
-                return true;
+                // Asked last, for a key of the list only: it is a call to the browser.
+                return !e.Composes;
             }
 
             start = end + 1;

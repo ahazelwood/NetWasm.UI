@@ -309,6 +309,10 @@ public readonly struct DomEvent
     /// </summary>
     internal static bool ThrowWhenStale;
 
+    // Whether an input method composes text (@onkeydown:keys). Unlike IsComposing, it needs no part of the event's payload,
+    // and it knows the Enter that ends a composition in Safari.
+    internal bool Composes => LiveDomHost(nameof(Composes)) is Dom.IKeyHost host && host.Composes();
+
     private Dom.IEventHost? LiveHost(string member) => LiveDomHost(member) as Dom.IEventHost;
 
     // The host of the live event, or null. Null without a throw when there was never a live event

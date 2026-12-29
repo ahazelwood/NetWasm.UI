@@ -316,6 +316,26 @@ public sealed class LiveEventTests : PageTest
     }
 
     [Fact]
+    public async Task A_key_list_leaves_out_the_keys_of_a_composition()
+    {
+        await OpenPrimitivesAsync();
+
+        // The Enter that commits the text: with isComposing, and with only the key code 229 as in Safari.
+        await Page.Locator("#live-keys").EvaluateAsync(
+            """
+            el => {
+              for (const init of [{ isComposing: true }, { keyCode: 229 }])
+                el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+            }
+            """);
+        await Page.Locator("#live-keys").PressAsync("a");
+        await Page.Locator("#live-keys").PressAsync("Enter");
+
+        // The last key arrived, and it is the only one.
+        await Expect(Log).ToHaveTextAsync("keys Enter");
+    }
+
+    [Fact]
     public async Task An_app_that_calls_a_member_bundles_the_events_module()
     {
         // The counterpart of LiveEventBundleTests: this sample calls the members, so the module is there.
@@ -323,6 +343,7 @@ public sealed class LiveEventTests : PageTest
 
         Assert.Contains("eventPreventDefault", page, StringComparison.Ordinal);
         Assert.Contains("eventNumbers", page, StringComparison.Ordinal);
+        Assert.Contains("eventComposes", page, StringComparison.Ordinal);
     }
 }
 
@@ -343,6 +364,7 @@ public sealed class LiveEventBundleTests : PageTest
         Assert.DoesNotContain("eventPreventDefault", page, StringComparison.Ordinal);
         Assert.DoesNotContain("clipboardData", page, StringComparison.Ordinal);
         Assert.DoesNotContain("eventNumbers", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("eventComposes", page, StringComparison.Ordinal);
         Assert.DoesNotContain("changedTouches", page, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(interop);
         foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())

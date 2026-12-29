@@ -59,7 +59,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   templates, `@onkeydown:keys="Enter Space"` runs the handler for those keys only, and
   `:preventDefault` with it leaves every other key alone. See "Keys and shortcuts" in
   docs/components.md. An app with a type of its own called `Keys` in another namespace may have to
-  say which one it means.
+  say which one it means, and an extension method of its own `Is(this DomEvent, string)` is no
+  longer called: the new method replaces it without a warning. An app that passes its own `nwui.dom`
+  and uses `:keys` also passes the new module `nwui.keys`; see docs/embedding.md.
 
 ### Changed
 

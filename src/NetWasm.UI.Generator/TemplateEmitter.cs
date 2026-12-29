@@ -2013,7 +2013,7 @@ internal sealed class TemplateEmitter
                     throw Unsupported($"'{a.Name}': only keydown, keyup and keypress have a key.", a.Start, a.Name.Length);
                 }
 
-                var list = KeyList(a);
+                var list = KeyList(a, named: true);
                 if (only is not null && only.ContainsKey(evt))
                 {
                     throw Structure($"Duplicate '{a.Name}'.", a.Start, a.Name.Length);
@@ -2093,15 +2093,22 @@ internal sealed class TemplateEmitter
     /// <summary>
     /// The value of an <c>@on…:preventKeys</c> or <c>@on…:keys</c> modifier: <c>KeyboardEvent.key</c> values separated by spaces, each
     /// with optional <c>Ctrl+</c>, <c>Alt+</c>, <c>Shift+</c> and <c>Meta+</c> prefixes, as dom.mjs reads them.
-    /// Checked here so a typo fails the build rather than the page.
+    /// Checked here so a typo fails the build rather than the page. With <paramref name="named"/> (<c>:keys</c>), so does a
+    /// name no key has: the handler would never run. In <c>:preventKeys</c> such a name has always been accepted.
     /// </summary>
-    private static string KeyList(TAttribute a)
+    private static string KeyList(TAttribute a, bool named = false)
     {
         var separators = new[] { ' ', '\t', '\r', '\n' };
         var text = a.Code?.Code.Trim(separators) ?? "";
         if (text.Length == 0)
         {
             throw Parse($"'{a.Name}' needs a list of keys, e.g. {a.Name}=\"ArrowUp ArrowDown Home End\".", a.Start, a.Name.Length);
+        }
+
+        // The parser drops one '@', so a key '@' at the start of the list is written '@@'.
+        if (named && a.HasAt && text[0] != '@')
+        {
+            throw Unsupported($"'{a.Name}' takes the names of keys, not C#: write {a.Name}=\"Enter Space\" (and @@ for the key '@').", a.Start, a.Name.Length);
         }
 
         // Only the separators Listener.CheckKeys and dom.mjs split on: other whitespace or control characters are read
@@ -2115,9 +2122,28 @@ internal sealed class TemplateEmitter
         }
 
         var parts = text.Split(separators, System.StringSplitOptions.RemoveEmptyEntries);
-        foreach (var key in parts)
+        for (var i = 0; i < parts.Length; i++)
         {
+            var key = parts[i];
             var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;
+            if (named)
+            {
+                // 'Shift + K' is three keys, the first of which exists.
+                if (key is "Ctrl" or "Alt" or "Shift" or "Meta" && i + 1 < parts.Length && parts[i + 1] == "+")
+                {
+                    throw Unsupported($"'{a.Name}' separates keys with spaces: write '{key}+{(i + 2 < parts.Length ? parts[i + 2] : "K")}' without them.", a.Start, a.Name.Length);
+                }
+
+                var name = at > 0 ? key.Substring(at + 1) : key;
+                if (!KeyNames.IsKey(name))
+                {
+                    var known = KeyNames.Closest(name);
+                    throw Unsupported($"'{a.Name}': no key is called '{name}'"
+                        + (known is not null ? $"; did you mean '{known}'?" : name.IndexOf(',') >= 0 ? "; separate keys with spaces, not commas." : " (the names are those of KeyboardEvent.key, such as Enter, Escape or ArrowUp)."),
+                        a.Start, a.Name.Length);
+                }
+            }
+
             if (at <= 0)
             {
                 continue;

@@ -186,8 +186,13 @@ In a template, `:keys` runs the handler for some keys only, so the handler needs
    @onkeydown="Select(station)" @onkeydown:keys="Enter Space" @onkeydown:preventDefault>
 ```
 
-The list is written as in the next section. A `<button>` handles Enter and Space by itself: use one
-where you can. `e.Code` is something else: the place of the key on the keyboard, the same on every
+The list is written as in the next section, but a name no key has, such as `Esc`, is a build error.
+It is text, not C#: `Enter`, not `@Keys.Enter`. Holding a key down runs the handler again and again,
+which matters when it opens something or sends; return early when `e.Repeat` is true. The handler
+doesn't run while an input method composes text, so the Enter that commits it doesn't send a message
+half-way. An `if` on `e.Key` or `e.Is` has no such check.
+
+A `<button>` handles Enter and Space by itself: use one where you can. `e.Code` is something else: the place of the key on the keyboard, the same on every
 layout.
 
 ### Prevent the default for some keys
