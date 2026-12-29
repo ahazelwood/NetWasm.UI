@@ -241,6 +241,9 @@ say so. An effect is that for code that does something:
 3. When one of them changes, it runs again, and notes again what it reads.
 4. When the component goes, it stops.
 
+It also runs when the page is [rendered on the server](ssr.md) or prerendered, once and
+without a browser. Put what only a browser can do in [`OnMount`](#lifecycle).
+
 The method takes no parameters and returns nothing. Several changes in one [batch](#batching) run it
 once. Its first run is before the elements exist; for code that needs them, use
 [`OnMount`](#lifecycle).
@@ -296,7 +299,12 @@ Handlers of an [`EventChannel<T>`](#events) also run untracked.
   use an effect for something that has to be undone.
 - `nameof(Room.Selected)` follows `Selected` of `Room`. Repeat the attribute to follow more values.
 
-In C# code, call `Watch` while building. It returns an `IDisposable` to stop it earlier:
+- An exception from reading the value goes to the error boundary too, and the watch goes on with the next
+  change.
+
+In C# code, call `Watch` while building: it then stops with the component or branch. One created in an
+event handler or in an effect belongs to nothing and goes on after the component is gone, so keep what
+it returns, an `IDisposable`, and dispose it:
 
 ```csharp
 Watch(count, (now, before) => Log(before, now));                    // a signal
@@ -307,8 +315,9 @@ A `SignalList` stays the same list when items are added, so watch something that
 `Watch(() => Items.Count, …)`. An effect that reads the list runs for each change of it.
 
 `[Effect]` and `[Watch]` work in the `@code` of a template. In a C# file they are build error
-`NWUI025`, as are a method that returns a value or takes other parameters: call `new Effect(…)` or
-`Watch(…)` in `OnInit` or `Build` there.
+`NWUI025`, as are a method that returns a value or takes other parameters, a function inside a method,
+and `[Watch]` of a plain field, whose changes nothing can see: call `new Effect(…)` or `Watch(…)` in
+`OnInit` or `Build` there. An attribute of your own called `Effect` or `Watch` keeps its meaning.
 
 ### Avoid update cycles
 

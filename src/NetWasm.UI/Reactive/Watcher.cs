@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace NetWasm.UI.Reactive;
 
@@ -27,6 +28,12 @@ internal sealed class Watcher<T> : Effect
         if (!started)
         {
             started = true;
+            return;
+        }
+
+        // After a getter that threw, the source runs its readers for any value, also the one from before.
+        if (EqualityComparer<T>.Default.Equals(before, now))
+        {
             return;
         }
 

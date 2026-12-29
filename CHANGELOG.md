@@ -57,7 +57,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
   the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
   value it read changes, so `OnInit` no longer has to create the effect. See "Run code when something
-  changes" in docs/reactivity.md, which also explains when to use neither.
+  changes" in docs/reactivity.md, which also explains when to use neither. A method `Watch` of your own
+  that takes the same arguments and comes from `using static` is now ambiguous (CS0121): call it by its
+  class name.
 
 ### Changed
 
@@ -98,6 +100,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
+  formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
+  one can also catch its exception on every update, not only the first time.
 - Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
   number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
   unless the user changed them. Handlers that don't read the event, such as

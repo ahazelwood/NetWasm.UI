@@ -13,7 +13,13 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     private readonly Node observers;
     private readonly IEqualityComparer<T> comparer;
     private T value = default!;
+
+    // The value is one that readers have seen: false before the first, and after a formula that threw.
     private bool initialized;
+
+    // The formula threw, and the readers have not been told of a change since. State stays Dirty, so that the next read
+    // tries again; without this, a change would look like one they already know.
+    private bool failed;
 
     public Computed(Func<T> compute, IEqualityComparer<T>? comparer = null)
     {
@@ -30,7 +36,7 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
         {
             if ((State | Tracker.PendingSettles) != 0)
             {
-                CatchUp();
+                CatchUpTracked();
             }
 
             // Tracked after updating, so the reader is not told about a change it is reading right now.
@@ -51,6 +57,21 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
         }
 
         return value;
+    }
+
+    // A reader that gets an exception follows this too: it would otherwise never hear that the value is back. Here rather
+    // than in the getter, which a try would keep from being inlined.
+    private void CatchUpTracked()
+    {
+        try
+        {
+            CatchUp();
+        }
+        catch
+        {
+            observers.Track();
+            throw;
+        }
     }
 
     // The slow path of Value and Peek, kept out of them so the getter stays small enough to be inlined: one test of
@@ -75,7 +96,16 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     {
         if (State == Check)
         {
-            ResolveCheck();
+            try
+            {
+                ResolveCheck();
+            }
+            catch (Exception)
+            {
+                // A value this one reads throws. The formula decides what that means, as it did the first time.
+                State = Dirty;
+            }
+
             if (State == Clean)
             {
                 return;
@@ -101,6 +131,13 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
         {
             value = compute();
         }
+        catch
+        {
+            // Whoever saw the exception runs again when there is a value, also when it is the one from before.
+            initialized = false;
+            failed = true;
+            throw;
+        }
         finally
         {
             Tracker.Current = previous;
@@ -111,14 +148,15 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 
     internal override void MarkDirty()
     {
-        if (State == Dirty || IsDisposed)
+        if ((State == Dirty && !failed) || IsDisposed)
         {
             return;
         }
 
-        var wasClean = State == Clean;
+        var tell = State == Clean || failed;
+        failed = false;
         State = Dirty;
-        if (wasClean)
+        if (tell)
         {
             observers.NotifyCheck();
         }
@@ -126,12 +164,18 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 
     internal override void MarkCheck()
     {
-        if (State != Clean || IsDisposed)
+        if ((State != Clean && !failed) || IsDisposed)
         {
             return;
         }
 
-        State = Check;
+        // After a formula that threw there is no value to keep: it stays Dirty.
+        if (!failed)
+        {
+            State = Check;
+        }
+
+        failed = false;
         observers.NotifyCheck();
     }
 

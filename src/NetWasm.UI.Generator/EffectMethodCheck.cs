@@ -24,8 +24,8 @@ public sealed class EffectMethodCheck : IIncrementalGenerator
     {
         var methods = context.SyntaxProvider.ForAttributeWithMetadataName(
             "NetWasm.UI.Reactive." + attribute + "Attribute",
-            static (node, _) => node is MethodDeclarationSyntax,
-            static (ctx, _) => (Name: ctx.TargetSymbol.Name, Location: ((MethodDeclarationSyntax)ctx.TargetNode).Identifier.GetLocation()));
+            static (node, _) => node is MethodDeclarationSyntax or LocalFunctionStatementSyntax,
+            static (ctx, _) => (Name: ctx.TargetSymbol.Name, Location: (ctx.TargetNode is MethodDeclarationSyntax m ? m.Identifier : ((LocalFunctionStatementSyntax)ctx.TargetNode).Identifier).GetLocation()));
         context.RegisterSourceOutput(methods, (spc, m) => spc.ReportDiagnostic(Diagnostic.Create(EffectError, m.Location,
             $"[{attribute}] method '{m.Name}' is in a C# file, where nothing would start it: it works in the @code of a template. Here, write '{instead(m.Name)}' in OnInit or Build.")));
     }
