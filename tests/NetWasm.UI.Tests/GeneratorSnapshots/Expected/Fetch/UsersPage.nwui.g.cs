@@ -12,12 +12,12 @@ namespace Fetch;
 
 public partial class UsersPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>Users</h1><div $ class=\"list\"></div><section $ class=\"details\"></section><button $ id=\"missing\">Load a missing user</button></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"loading\">Loading users…</p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"error\">Could not load: <!--$--> <button $ class=\"retry\">Retry</button></p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"hint\">Select a user.</p>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<p class=\"bio\"><!--$--></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>Users</h1><div $ class=\"list\"></div><section $ class=\"details\"></section><button $ id=\"missing\">Load a missing user</button></main>", "main,div,section,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div></div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"loading\">Loading users…</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"error\">Could not load: <!--$--> <button $ class=\"retry\">Retry</button></p>", "p,$,button");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"hint\">Select a user.</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<p class=\"bio\"><!--$--></p>", "p,$");
 
     private 
 #line 29 "/_/samples/Fetch/UsersPage.nwui"

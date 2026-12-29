@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class RowEvents : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><a $ class=\"pick\"><!--$--></a><a $ class=\"key\">k</a><a $ class=\"go\" href=\"/x\">go</a><input $ class=\"edit\"></li>").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(3, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(4, "click", (global::NetWasm.UI.Dom.ListenerFlags)1);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><a $ class=\"pick\"><!--$--></a><a $ class=\"key\">k</a><a $ class=\"go\" href=\"/x\">go</a><input $ class=\"edit\"></li>", "li,a,$,a,a,input").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(3, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(4, "click", (global::NetWasm.UI.Dom.ListenerFlags)1);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -12,14 +12,14 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class FieldIds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form novalidate><label $>E-mail</label><input $ id=\"email\"><!--@--><input $ id=\"draft\"><input $ class=\"dynamic\"><section $></section><!--@--><div $></div><ul $></ul><!--@--><div $></div></form>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span><input $ id=\"nick\"><label $ class=\"nick\">Nick</label></span>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<input id=\"city\">");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"extra\"><label $>Extra</label><input $ id=\"extra\"></p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<li class=\"more\"></li>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<span><input $ id=\"more\"><label $>More</label></span>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<p class=\"note\"><input $ id=\"note\"></p>");
-    private static readonly global::NetWasm.UI.Template __nwT7 = new("<input class=\"carded\" id=\"carded\">");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form novalidate><label $>E-mail</label><input $ id=\"email\"><!--@--><input $ id=\"draft\"><input $ class=\"dynamic\"><section $></section><!--@--><div $></div><ul $></ul><!--@--><div $></div></form>", "form,label,input,@,input,input,section,@,div,ul,@,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span><input $ id=\"nick\"><label $ class=\"nick\">Nick</label></span>", "span,input,label");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<input id=\"city\">", "input");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"extra\"><label $>Extra</label><input $ id=\"extra\"></p>", "p,label,input");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<li class=\"more\"></li>", "li");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<span><input $ id=\"more\"><label $>More</label></span>", "span,input,label");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<p class=\"note\"><input $ id=\"note\"></p>", "p,input");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<input class=\"carded\" id=\"carded\">", "input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

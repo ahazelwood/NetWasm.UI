@@ -12,7 +12,7 @@ namespace Counter;
 
 public partial class Page : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h2><!--$--></h2></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h2><!--$--></h2></section>", "section,$");
 
     public global::NetWasm.UI.Prop<
 #line 7 "/_/samples/Counter/Page.nwui"

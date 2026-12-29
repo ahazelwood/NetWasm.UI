@@ -12,8 +12,8 @@ namespace Site.Pages;
 
 public partial class HeroCounter : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"hero-demo\"><div class=\"hero-demo-head\"><span class=\"dot\"></span><span class=\"dot\"></span><span class=\"dot\"></span><span class=\"hero-demo-title\">HeroCounter.nwui · running now</span></div><div $ class=\"hero-demo-body\"><p class=\"hero-count\"><strong><!--$--></strong><small>clicks</small></p><p class=\"hero-sub\">doubled: <strong><!--$--></strong></p><div class=\"hero-buttons\"><button $ class=\"btn btn-primary\">+1</button><button $ class=\"btn\">Reset</button></div></div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"hero-hint\">That's a lot of clicks. Each one crossed into JS once.</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"hero-demo\"><div class=\"hero-demo-head\"><span class=\"dot\"></span><span class=\"dot\"></span><span class=\"dot\"></span><span class=\"hero-demo-title\">HeroCounter.nwui · running now</span></div><div $ class=\"hero-demo-body\"><p class=\"hero-count\"><strong><!--$--></strong><small>clicks</small></p><p class=\"hero-sub\">doubled: <strong><!--$--></strong></p><div class=\"hero-buttons\"><button $ class=\"btn btn-primary\">+1</button><button $ class=\"btn\">Reset</button></div></div></div>", "div,div,$,$,button,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"hero-hint\">That's a lot of clicks. Each one crossed into JS once.</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

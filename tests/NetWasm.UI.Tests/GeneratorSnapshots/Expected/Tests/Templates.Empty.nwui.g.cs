@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Empty : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span></span>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i class=\"inner\">inner</i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span></span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i class=\"inner\">inner</i>", "i");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
