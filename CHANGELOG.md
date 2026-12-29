@@ -55,6 +55,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `dom.mjs` declares its opcodes as constants instead of an `OP` object. The minifier inlines constants but kept
+  every opcode name, so `netwasm.page.mjs` is about 900 bytes smaller (about 260 with Brotli). No behavior or API
+  change.
 - **Breaking (preview): Server Functions.**
   - Rebuild projects that declare contracts: the generated code calls a new `ServerOperation<T>`
     constructor, with `init` properties instead of a row of flags. Hand-written code that created
