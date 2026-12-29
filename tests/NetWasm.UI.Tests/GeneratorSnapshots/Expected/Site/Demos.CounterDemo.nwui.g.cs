@@ -27,19 +27,19 @@ public partial class CounterDemo : global::NetWasm.UI.Component
 #line hidden
 ).Text(2, () => 
 #line 4 "/_/site/Site.App/Demos/CounterDemo.nwui"
-                         doubled
+                         Doubled
 #line hidden
 ).Text(3, () => 
 #line 4 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                               Count % 2 == 0 ? "even" : "odd"
 #line hidden
-).With(4, global::NetWasm.UI.Html.On("click", 
+).With(4, global::NetWasm.UI.Html.On("click", () => 
 #line 6 "/_/site/Site.App/Demos/CounterDemo.nwui"
-                                      () => Count--
+                                      Count--
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Html.On("click", 
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Html.On("click", () => 
 #line 7 "/_/site/Site.App/Demos/CounterDemo.nwui"
-                                                  () => Count++
+                                                  Count++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(6, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 8 "/_/site/Site.App/Demos/CounterDemo.nwui"
@@ -47,9 +47,13 @@ public partial class CounterDemo : global::NetWasm.UI.Component
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
 #line 8 "/_/site/Site.App/Demos/CounterDemo.nwui"
-                                                               () => Count = 0
+                                                     global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(0, global::NetWasm.UI.Html.When(() => 
+(() => 
+#line 8 "/_/site/Site.App/Demos/CounterDemo.nwui"
+                                                               Count = 0
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(0, global::NetWasm.UI.Html.When(() => 
 #line 10 "/_/site/Site.App/Demos/CounterDemo.nwui"
          Count >= 10
 #line hidden
@@ -60,9 +64,11 @@ public partial class CounterDemo : global::NetWasm.UI.Component
        
     // A signal behind a plain property: Count++ writes it, reading Count in the template tracks it.
     [Reactive] private partial int Count { get; set; }
-    private Computed<int> doubled = null!;
 
-    partial void OnInit() => doubled = new Computed<int>(() => Count * 2);
+    // Cached: worked out again only when Count changes.
+    [Computed] private partial int Doubled { get; }
+
+    private int ComputeDoubled() => Count * 2;
 
 
 #line default
@@ -77,4 +83,8 @@ public partial class CounterDemo : global::NetWasm.UI.Component
 
     /// <summary>The signal behind <see cref="Count"/>.</summary>
     private global::NetWasm.UI.Reactive.Signal<int> CountSignal => __nwReactive_Count;
+
+    private global::NetWasm.UI.Reactive.Computed<int>? __nwComputed_Doubled;
+
+    private partial int Doubled => global::NetWasm.UI.Reactive.ComputedProperty.Get(this, ref __nwComputed_Doubled, static __nwHolder => ((CounterDemo)__nwHolder).ComputeDoubled());
 }
