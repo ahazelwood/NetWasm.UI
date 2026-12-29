@@ -93,6 +93,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
+  copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
+  when they went.
 
 ### Fixed
 
