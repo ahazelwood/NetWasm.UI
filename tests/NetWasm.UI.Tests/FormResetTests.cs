@@ -27,7 +27,8 @@ public class FormResetTests
     {
         var log = new List<string>();
         using var r = TestRenderer.Render(new Lambda(() => Div(
-            Form(Id("one"), Div(Control("div", "inside", log)), Control("input", "elsewhere", log, Attr("form", "two"))),
+            Form(Id("one"), Div(Control("div", "inside", log)), Control("input", "elsewhere", log, Attr("form", "two")),
+                Control("input", "dangling-inside", log, Attr("form", "none"))),   // not the form around it either
             Form(Id("two"), Control("div", "other", log)),
             Control("output", "tied", log, Attr("form", "one")),
             Control("div", "loose", log, Attr("form", "one")),   // no form control, so the attribute means nothing
@@ -39,6 +40,18 @@ public class FormResetTests
         log.Clear();
         r.ResetForm(r.Find("#two"));
         Assert.Equal(new[] { "elsewhere", "other" }, log.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_form_hears_of_its_own_reset()
+    {
+        var log = new List<string>();
+        using var r = TestRenderer.Render(new Lambda(() => Div(
+            Control("form", "one", log, Input(Attr("name", "form"))), Control("form", "two", log))));
+
+        r.ResetForm(r.Find("#one"));
+
+        Assert.Equal(new[] { "one" }, log);
     }
 
     [Fact]

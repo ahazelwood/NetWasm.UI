@@ -7,7 +7,8 @@ namespace Primitives;
 
 /// <summary>
 /// Controls that keep their value in a signal and follow their form's reset (<see cref="Html.OnFormReset"/>): one in the
-/// form, one tied to it with the <c>form</c> attribute, and one in another form. The log is what the E2E tests read.
+/// form, one tied to it with the <c>form</c> attribute, one tied to a form that doesn't exist, and one in another form.
+/// The last form listens for itself. The log is what the E2E tests read.
 /// </summary>
 public sealed class FormResetDemo : Component
 {
@@ -18,6 +19,9 @@ public sealed class FormResetDemo : Component
     protected override Node Build()
     {
         Element form = null!;
+        // A script reads a control's name as a property of its form: self.form is this input.
+        var self = Form(Id("fr-self"), Input(Attr("name", "form"), Attr("aria-label", "Form name")));
+        OnFormReset(self, () => Log("fr-self"));
         return Section(Id("form-reset-demo"),
             H2("Form reset"),
             form = Form(Id("fr-form"),
@@ -30,9 +34,11 @@ public sealed class FormResetDemo : Component
                 }),
                 Input(Id("fr-text"), Attr("name", "text"), Attr("value", "start"), Attr("aria-label", "Text")),
                 When(() => shown.Value, () => new Stars("fr-stars", Log).Render()),
+                new Stars("fr-dangling", Log, form: "fr-missing"),
                 Button(Id("fr-reset"), Type("reset"), "Reset")),
             new Stars("fr-outside", Log, form: "fr-form"),
             Form(Id("fr-other"), new Stars("fr-other-stars", Log)),
+            self,
             Button(Id("fr-code"), Type("button"), "Reset in code", OnClick(() => form.Call("reset"))),
             Button(Id("fr-keep"), Type("button"), "Prevent resets", OnClick(() => keep.Value = true)),
             Button(Id("fr-hide"), Type("button"), "Remove the first stars", OnClick(() => shown.Value = false)),

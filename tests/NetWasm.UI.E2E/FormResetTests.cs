@@ -112,6 +112,30 @@ public sealed class FormResetTests : PageTest
     }
 
     [Fact]
+    public async Task A_control_tied_to_no_form_is_not_told_as_the_browser_does_not_reset_it()
+    {
+        await OpenPrimitivesAsync();
+        await Page.Locator("#fr-dangling-more").ClickAsync();
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.querySelector('#fr-dangling').form === null"));
+
+        await Page.Locator("#fr-reset").ClickAsync();
+
+        await ExpectOnlyTheFormsControlsWereResetAsync();
+        await Expect(Stars("fr-dangling")).ToHaveTextAsync("4");
+    }
+
+    [Fact]
+    public async Task A_form_hears_of_its_own_reset_also_with_a_control_called_form()
+    {
+        await OpenPrimitivesAsync();
+        Assert.Equal("INPUT", await Page.EvaluateAsync<string>("() => document.querySelector('#fr-self').form.tagName"));
+
+        await Page.EvaluateAsync("() => document.querySelector('#fr-self').reset()");
+
+        await Expect(Log).ToHaveTextAsync("fr-self\n");
+    }
+
+    [Fact]
     public async Task An_app_that_uses_it_has_the_module()
     {
         // The counterpart of FormResetBundleTests.

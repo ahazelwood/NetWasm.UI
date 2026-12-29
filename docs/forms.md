@@ -245,10 +245,11 @@ protected override Node Build()
 }
 ```
 
-- Pass any element inside the form, or a form control tied to it with `form="id"`. The form is
+- Pass any element inside the form, the form itself, or a form control tied to it with `form="id"`. The form is
   looked up at each reset, so a control that moved follows its new form.
 - The handler runs after the browser has reset its own controls, and not when a `reset` listener
-  prevented the reset.
+  prevented the reset. That is a task later: code right after `form.reset()` still reads the old values
+  from the signals.
 - A native input goes back to its `value` attribute, whatever signal it is bound to. Give an input
   you bind yourself that attribute too (`Attr("value", initial)`), so that both agree.
 - In a template, call it from `OnMount` with the element from `@ref`.
