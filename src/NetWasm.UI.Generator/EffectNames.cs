@@ -48,6 +48,14 @@ internal sealed class EffectNames
     public static bool MayBeIn(string text) =>
         text.IndexOf(Effect, System.StringComparison.Ordinal) >= 0 || text.IndexOf(Watch, System.StringComparison.Ordinal) >= 0;
 
+    /// <summary>
+    /// Whether a method of the template can have such an attribute. An alias can give it any name:
+    /// <c>@using Run = NetWasm.UI.Reactive.EffectAttribute</c>.
+    /// </summary>
+    public static bool MayBeIn(TemplateFile file) =>
+        file.CodeBlocks.Exists(static b => MayBeIn(b.Code))
+        || (file.CodeBlocks.Count > 0 && file.Usings.Any(static u => u.Code.IndexOf('=') > 0 && MayBeIn(u.Code)));
+
     /// <summary>Whether the attribute is the library's <c>[Effect]</c> or <c>[Watch]</c>, whichever <paramref name="name"/> says.</summary>
     public bool Is(AttributeSyntax attribute, string name)
     {

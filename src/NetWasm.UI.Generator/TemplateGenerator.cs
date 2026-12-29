@@ -181,7 +181,7 @@ internal static class TemplateCompiler
         try
         {
             var file = TemplateParser.Parse(text, templateBlocks);
-            return file.CodeBlocks.Exists(static b => EffectNames.MayBeIn(b.Code))
+            return EffectNames.MayBeIn(file)
                 ? file.Namespace?.Code.Trim() ?? NamespaceOf(RelativeDirectory(path, projectDir), rootNamespace) ?? string.Empty
                 : null;
         }

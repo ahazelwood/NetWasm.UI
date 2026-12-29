@@ -188,7 +188,7 @@ public class WatchTests : RendererTest
     [InlineData("", "[Game.WatchAttribute(\"some topic\")] void Topic() { }", "namespace App.Game { OWN }")]
     [InlineData("", "[global::Game.Effect] void Boom() { }", "namespace Game { OWN }")]
     [InlineData("@using G = Game\n", "[G.Effect] void Boom() { }", "namespace Game { OWN }")]
-    [InlineData("@using Effect = Game.EffectAttribute\n", "[Effect] void Boom() { }", "namespace Game { OWN }")]
+    [InlineData("@using EffectAttribute = Game.EffectAttribute\n", "[Effect] void Boom() { }", "namespace Game { OWN }")]
     [InlineData("@namespace App.Pages.Deep\n", "[Effect] void Boom() { }", "namespace App.Pages { OWN }")]
     [InlineData("", "[Effect] void Boom() { } OWN", "")]
     public void An_attribute_of_the_apps_own_is_not_the_librarys(string usings, string members, string code)

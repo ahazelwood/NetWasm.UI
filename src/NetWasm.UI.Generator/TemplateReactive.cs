@@ -106,7 +106,7 @@ internal static class TemplateReactive
     public static List<(string Before, Directive Call, string After)> Starts(TemplateFile file, string? ns, string? own, string? symbols)
     {
         var starts = new List<(string, Directive, string)>();
-        if (!file.CodeBlocks.Exists(static b => EffectNames.MayBeIn(b.Code)))
+        if (!EffectNames.MayBeIn(file))
         {
             return starts;
         }
