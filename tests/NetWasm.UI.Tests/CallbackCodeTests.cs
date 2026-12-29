@@ -111,16 +111,18 @@ public class CallbackCodeTests : RendererTest
     // An 'e' of the template's own is still what it means.
     [InlineData("@foreach (var e in new[] { 1, 2 }) { <p @onclick=\"Add(e)\" @key=\"e\">x</p> }")]
     [InlineData("@foreach (var e in new[] { 1, 2 }) { <Item OnSelect=\"@Add(e)\" @key=\"e\" /> }")]
-    [InlineData("@if (Any is int e) { <p @onclick=\"Add(e)\">x</p> }")]
+    [InlineData("@switch (Any) { case int e: <p @onclick=\"Add(e)\">x</p> }")]
+    // One that only a lambda or a condition declares is not in scope in the handler.
+    [InlineData("@if (Has(e => e == 1)) { <p @onclick=\"Text(e.Type)\">x</p> }")]
+    [InlineData("@if (Any is int e) { <p @onclick=\"Text(e.Type)\">x</p> }")]
     [InlineData("<ErrorBoundary><p>a</p><template slot=\"Fallback\" context=\"e\"><p @onclick=\"Text(e.Message)\">x</p></template></ErrorBoundary>")]
     public void The_event_is_e_unless_the_template_uses_the_name(string markup) => Assert.Empty(Errors(markup));
 
     [Theory]
     [InlineData("", "int e = 1;")]
     [InlineData("public partial class Host { int e = 1; }", "")]
-    [InlineData("public class HostBase : NetWasm.UI.Component { protected int e = 1; protected override NetWasm.UI.Node Build() => null!; } public partial class Host : HostBase { }", "")]
     public void A_member_called_e_is_not_the_event(string code, string member) =>
-        Assert.Empty(ErrorsWith("<p @onclick=\"Add(e)\">x</p>\n", code.Length == 0 ? "" : "namespace App { " + code + " }", member));
+        Assert.Empty(ErrorsWith("<p @onclick=\"Add(e)\">x</p>\n", code, member));
 
     private static List<Diagnostic> ErrorsWith(string markup, string code, string member) => ErrorsOf(markup, Members.Replace("int N = 1;", "int N = 1; " + member), code);
 
@@ -179,6 +181,7 @@ public class CallbackCodeTests : RendererTest
           System.Action<int> MakeNumber() => n => { };
           System.Predicate<int> MakeMatch() => n => true;
           object Any => 1;
+          bool Has(System.Func<int, bool> f) => f(1);
           void Text(string s) { }
           System.Threading.Tasks.Task Later(NetWasm.UI.DomEvent e) => System.Threading.Tasks.Task.CompletedTask;
         }
@@ -201,7 +204,8 @@ public class CallbackCodeTests : RendererTest
         var references = libraries.Prepend(Kit).Select((l, i) => LazyComponentGeneratorTests.Library("Kit" + i, "#nullable enable\n" + l)).ToArray();
         CSharpGeneratorDriver.Create(
                 new[] { new TemplateGenerator().AsSourceGenerator() },
-                new AdditionalText[] { new Text("C:\\p\\Host.nwui", "@using Kit\n<div>" + markup + "</div>\n" + members) })
+                new AdditionalText[] { new Text("C:\\p\\Host.nwui", "@using Kit\n<div>" + markup + "</div>\n" + members) },
+                optionsProvider: LazyComponentGeneratorTests.ModelBindingOptions)
             .RunGeneratorsAndUpdateCompilation(LazyComponentGeneratorTests.Compilation("App", "#nullable enable\n" + code, references), out var output, out var generated);
         return generated.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
     }

@@ -1929,7 +1929,8 @@ internal sealed class TemplateEmitter
         || file.CodeBlocks.Exists(static b => HandlerCode.HasWord(b.Code) && TemplateCompiler.DeclaresE(b.Code))
         || file.Nodes.Exists(DeclaresE));
 
-    // A loop variable, a slot's context, an @ref, or a pattern of an @if or @switch, whose variables its body can use.
+    // A loop variable, a slot's context, an @ref, or a pattern of an @switch, whose variables its body can use. Not the
+    // condition of an @if: a variable declared there isn't in scope in the block.
     private static bool DeclaresE(TNode node) => node switch
     {
         TElement e => e.Attributes.Exists(static a =>
@@ -1937,7 +1938,7 @@ internal sealed class TemplateEmitter
                 || (a.Name == "@ref" && a.Code?.Code.Trim() == HandlerCode.EventVariable))
             || e.Children.Exists(DeclaresE),
         TForeach f => HandlerCode.HasWord(f.Variable) || f.Body.Exists(DeclaresE),
-        TIf i => i.Branches.Exists(static b => (b.Condition is { } c && HandlerCode.HasWord(c.Code)) || b.Body.Exists(DeclaresE)),
+        TIf i => i.Branches.Exists(static b => b.Body.Exists(DeclaresE)),
         TSwitch s => s.Cases.Exists(static c => c.Labels.Exists(static l => HandlerCode.HasWord(l.Code)) || c.Body.Exists(DeclaresE)),
         TRender r => r.Fallback is { } fallback && fallback.Exists(DeclaresE),
         _ => false,
@@ -2266,7 +2267,7 @@ internal sealed class TemplateEmitter
             {
                 (runs ??= new(System.StringComparer.Ordinal))["On" + evt] = run;
             }
-            else if (CallbackCode(el.Tag, a, generic) is { } callback)
+            else if (CallbackCode(el.Tag, a, inferred is null ? null : generic) is { } callback)
             {
                 // OnPick="@Add(item)": the property form takes code as @onpick does.
                 (runs ??= new(System.StringComparer.Ordinal))[a.Name] = callback;
@@ -3111,7 +3112,8 @@ internal sealed class TemplateEmitter
 
     /// <summary>
     /// The code to run that <paramref name="a"/> gives an <c>On…</c> delegate property, as in <c>OnSelect="@Go(item)"</c>;
-    /// null for a handler, for another property, and for one of an inferred tag that can't be set late.
+    /// null for a handler, for another property, and for one of an inferred tag (one with <paramref name="generic"/>) that
+    /// can't be set late.
     /// </summary>
     private HandlerCode? CallbackCode(string tag, TAttribute a, GenericComponent? generic)
     {
