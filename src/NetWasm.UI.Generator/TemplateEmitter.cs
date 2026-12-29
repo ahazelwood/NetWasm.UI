@@ -292,10 +292,11 @@ internal sealed class TemplateEmitter
             header.Append("    { get; set; }");
             if (p.Default is not null)
             {
-                header.Append(" =");
+                var typed = TakesTypeFromTarget(p.Default.Code);
+                header.Append(typed ? " = (" + p.Type.Code + ")(" : " =");
                 User(p.Default, string.Empty, string.Empty, header);
                 HiddenIn(header);
-                header.Append(';');
+                header.Append(typed ? ");" : ";");
             }
 
             // Without a default the auto-property ends at '}': a ';' there is error CS1597.
@@ -363,6 +364,12 @@ internal sealed class TemplateEmitter
     }
 
     // ---- nodes ----
+
+    // '[1, 2]', 'x => x + 1' and 'new() { … }' take their type from what they are assigned to. For a '@prop' that is a
+    // Prop<T>, where they mean the T: 'new()' would make an empty Prop. 'new(() => …)' does make the Prop, as it always has.
+    private static bool TakesTypeFromTarget(string code) =>
+        SyntaxFactory.ParseExpression(code) is CollectionExpressionSyntax or AnonymousFunctionExpressionSyntax
+            or ImplicitObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: 0 };
 
     /// <summary>Emits a node as Content (inside an element) or as a Node (root / branch body).</summary>
     private void EmitNode(TNode node, bool nodePosition)

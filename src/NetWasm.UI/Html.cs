@@ -67,7 +67,7 @@ public static class Html
     public static TextNode Text(string text) => new(text);
 
     /// <summary>Reactive text: re-evaluated whenever a signal read inside <paramref name="text"/> changes.</summary>
-    public static TextNode Text(Func<string> text) => new(text);
+    public static TextNode Text(Func<string?> text) => new(text);
 
     /// <summary>Reactive text from any value, formatted with the invariant culture.</summary>
     public static TextNode Text<T>(Func<T> value) => new(() => Format(value()));

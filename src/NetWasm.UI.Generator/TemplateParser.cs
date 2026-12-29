@@ -1185,6 +1185,24 @@ internal sealed class TemplateParser
 
         var type = m.Groups["type"].Value.Trim();
         var expr = m.Groups["expr"];
+        if (type.EndsWith("?", System.StringComparison.Ordinal))
+        {
+            // 'Item? item' over a list of Item is fine in C#. A lambda parameter of that type isn't, for a list of Item, so
+            // it is declared from the item.
+            var from = m.Groups["type"].Index;
+            var name = m.Groups["name"];
+            var nullable = new TForeach
+            {
+                Start = at,
+                Variable = "__nwItem",
+                Parts = new Directive(header.Code.Substring(from, name.Index + name.Length - from), header.Start + from),
+                Collection = new Directive(expr.Value, header.Start + expr.Index),
+                AnimateExit = ParseAnimateExit(),
+            };
+            ParseBlock(nullable.Body, "@foreach");
+            return nullable;
+        }
+
         var node = new TForeach
         {
             Start = at,

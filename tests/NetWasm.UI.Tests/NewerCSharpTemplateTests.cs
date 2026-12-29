@@ -102,6 +102,18 @@ public class NewerCSharpTemplateTests : RendererTest
     }
 
     [Fact]
+    public void A_default_of_a_prop_can_take_its_type_from_the_prop()
+    {
+        var view = Mount();
+
+        Assert.Equal([1, 2], view.Numbers.Value);
+        Assert.Equal(3, view.Next.Value(2));
+        Assert.Equal("a", Assert.Single(view.Names.Value));
+        Assert.Equal(7, view.Fixed.Value);   // 'new' with an argument still makes the Prop, here from a getter
+        Assert.True(view.Fixed.IsReactive);
+    }
+
+    [Fact]
     public void A_handler_assigns_through_a_question_mark()
     {
         var view = Mount(("a", 1));

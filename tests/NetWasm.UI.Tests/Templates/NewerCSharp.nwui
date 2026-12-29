@@ -1,6 +1,6 @@
 <div>
     <p id="first">@Rows?[0].Key!</p>
-    <p id="last">@Rows![^1].Key? [@Rows.Length]</p>
+    <p id="last">@Rows![^1].Key? [@Rows!.Length]</p>
     <p id="name">@Selected?.Name</p>
     <button id="rename" @onclick='Selected?.Name = "renamed"'>rename</button>
     <button id="grow" @onclick="Selected?.Size += 2">grow</button>
@@ -31,6 +31,11 @@
         }
     </ol>
 </div>
+
+@prop int[] Numbers = [1, 2];
+@prop Func<int, int> Next = static n => n + 1;
+@prop List<string> Names = new() { "a" };
+@prop int Fixed = new(() => 7);
 
 @code {
     [Reactive] public partial (string Key, int Value)[]? Rows { get; set; }
