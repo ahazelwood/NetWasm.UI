@@ -259,8 +259,8 @@ internal sealed class RowBindings<T> : RowBindings
     }
 
     // One row whose key stays but whose item may have changed: it takes the new item in place, or a row with setup
-    // content is built again. Refresh runs it for every row; a list that reports a change at one index runs it for that row.
-    internal void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
+    // content is built again. ListReplay.Set does the same for a list that reports a change at one index.
+    private void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
     {
         // No row: it threw as it was drawn in this change.
         if (list.NodeAt(index) is not RowNode { Row: var row } || KeyedList.SameItem((T)row.Item!, item))

@@ -15,33 +15,12 @@ namespace NetWasm.UI.Reactive;
 /// Items that change in place are not seen unless they are reactive themselves (<c>[Reactive]</c> properties), or
 /// you say so with <see cref="Touch(int)"/>. Use it from one thread, like the rest of the reactive state.
 /// </remarks>
-public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<IReadOnlyList<T>>, IChangeLog
+public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<IReadOnlyList<T>>
 {
     private readonly List<T> items;
     private readonly IEqualityComparer<T> comparer;
-    private readonly SourceNode observers = new();
+    private readonly ListLog log = new();
     private System.Collections.ObjectModel.ReadOnlyCollection<T>? view;
-
-    // The change log a keyed list replays (see IChangeLog). Changes since the last flush only: once the flush that
-    // follows a change has run every list that reads this one, the log is emptied (trimLog), so it holds no removed
-    // item longer than one update. It is also capped near the list's length, because past that a keyed diff of the
-    // whole list is cheaper than replaying; a reader that missed changes does that diff instead, and so does one whose
-    // replay would shift too many rows (see Replay).
-    private ListChange[] log = Array.Empty<ListChange>();
-    private int logCount;
-    private int version;
-    private int logBase;
-    private bool trimQueued;
-    // The version of the last Touch(index): a reader that has to diff instead of replaying renders every row again
-    // if it missed one (see For).
-    private int lastTouch;
-    // The rows that applying the whole log shifts (see Record).
-    private long shifts;
-    private Action? trimLog;
-#if NWUI_ISOLATED
-    // As Signal<T>: the server render this list belongs to; another render using it throws.
-    private RenderToken? owner;
-#endif
 
     public SignalList()
         : this(null, null)
@@ -59,9 +38,6 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     {
         this.items = items is null ? new List<T>() : new List<T>(items);
         this.comparer = comparer ?? EqualityComparer<T>.Default;
-#if NWUI_ISOLATED
-        owner = RenderState.CurrentToken;
-#endif
     }
 
     /// <summary>The number of items. Tracked.</summary>
@@ -202,13 +178,13 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         // Every item is matched before anything changes: match may read this list, directly or through a Computed, and
         // that would keep what it saw of a list half way through its removals.
         var gone = new List<int>();
-        var before = version;
+        var before = log.Version;
         try
         {
             for (var i = 0; i < items.Count; i++)
             {
                 var matches = match(items[i]);
-                if (version != before)
+                if (log.Version != before)
                 {
                     gone.Clear();
                     throw new InvalidOperationException("RemoveAll's match changed the list.");
@@ -350,7 +326,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             throw new ArgumentOutOfRangeException(nameof(index));
         }
 
-        lastTouch = version + 1;
+        log.Touching();
         Record(ListChangeKind.Refresh, index, 0, items[index]);
     }
 
@@ -384,14 +360,10 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>Changes kept for readers to replay; for tests (emptied after each flush).</summary>
-    internal int LoggedChanges => logCount;
+    internal int LoggedChanges => log.Count;
 
-    // IChangeLog: what a keyed list needs to apply the changes it has not seen.
-    int IChangeLog.Version => version;
-
-    int IChangeLog.LastTouch => lastTouch;
-
-    void IChangeLog.Track() => Read();
+    /// <summary>What a keyed list needs to apply the changes it has not seen.</summary>
+    internal ListLog Log => log;
 
     /// <summary>
     /// A copy of the items, untracked, for a diff: the rows it builds and disposes run the app's code, which may change
@@ -399,9 +371,79 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     /// </summary>
     internal IReadOnlyList<T> Snapshot() => items.ToArray();
 
-    bool IChangeLog.Replay(int since, IChangeSink sink)
+    private void Read() => log.Read();
+
+    private void Record(ListChangeKind kind, int index, int to, T? item) => log.Record(kind, index, to, item, items.Count);
+
+    private void CheckOwner() => log.CheckOwner();
+}
+
+internal enum ListChangeKind : byte
+{
+    Insert,
+    Remove,
+    Set,
+    Move,
+    Refresh,
+    Reset,
+}
+
+/// <summary>
+/// The part of a <see cref="SignalList{T}"/> that doesn't depend on its item type: its readers, and the log of changes a
+/// keyed list replays (see <see cref="ListReplay"/>). Not generic, because the Wasm compiler gives every generic
+/// instantiation code of its own: a second item type then adds only the list's typed members.
+/// </summary>
+/// <remarks>
+/// It holds changes since the last flush only: once the flush that follows a change has run every list that reads this
+/// one, the log is emptied (trimLog), so it holds no removed item longer than one update. It is also capped near the
+/// list's length, because past that a keyed diff of the whole list is cheaper than replaying; a reader that missed
+/// changes does that diff instead, and so does one whose replay would shift too many rows (see Replay). An item of a value type is boxed in it, as the row it goes to needs it boxed anyway.
+/// </remarks>
+internal sealed class ListLog
+{
+    private readonly SourceNode observers = new();
+    private ListChange[] log = Array.Empty<ListChange>();
+    private int logBase;
+    // The list's length after the last change recorded.
+    private int length;
+    // The rows that applying the whole log shifts (see Record).
+    private long shifts;
+    private bool trimQueued;
+    private Action? trimLog;
+#if NWUI_ISOLATED
+    // As Signal<T>: the server render this list belongs to; another render using it throws.
+    private RenderToken? owner = RenderState.CurrentToken;
+#endif
+
+    internal int Version { get; private set; }
+
+    /// <summary>
+    /// The version of the last in-place change (<see cref="SignalList{T}.Touch(int)"/>): a reader that has to diff instead
+    /// of replaying renders every row again if it missed one (see For).
+    /// </summary>
+    internal int LastTouch { get; private set; }
+
+    /// <summary>Changes kept for readers to replay.</summary>
+    internal int Count { get; private set; }
+
+    /// <summary>The next change recorded is an in-place one.</summary>
+    internal void Touching() => LastTouch = Version + 1;
+
+    /// <summary>Tracks the list in the running computation.</summary>
+    internal void Read()
     {
-        if (since < logBase || since > version)
+        CheckOwner();
+        observers.Track();
+    }
+
+    /// <summary>
+    /// Applies the changes made after <paramref name="since"/>, up to <see cref="Version"/> as it is when called, to
+    /// <paramref name="rows"/>, in order. False when they are not all known any more, or the rows refused one: the
+    /// reader then diffs the whole list.
+    /// </summary>
+    internal bool Replay(int since, ListReplay rows)
+    {
+        if (since < logBase || since > Version)
         {
             return false;
         }
@@ -409,14 +451,14 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         // An insert or a removal shifts every row after it, so many of them far from the end cost the square of the list,
         // where one diff costs its length: about as much as shifting 640 rows for each item (measured). Not when a
         // Touch(index) is among them: a diff would have to render every row again for it.
-        if (version - since >= 16 && lastTouch <= since && shifts > 640L * items.Count)
+        if (Version - since >= 16 && LastTouch <= since && shifts > 640L * length)
         {
             return false;
         }
 
         // Up to the version it starts at: a row's cleanup or render may change the list again, and the reader, which that
         // change re-runs, applies it then.
-        var end = version;
+        var end = Version;
         for (var v = since; v < end; v++)
         {
             // Such a change can also drop the log, with what is left of this replay.
@@ -428,11 +470,11 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             var c = log[v - logBase];
             var applied = c.Kind switch
             {
-                ListChangeKind.Insert => sink.Insert(c.Index, c.Item),
-                ListChangeKind.Remove => sink.Remove(c.Index),
-                ListChangeKind.Set => sink.Set(c.Index, c.Item),
-                ListChangeKind.Move => sink.Move(c.Index, c.To),
-                _ => sink.Refresh(c.Index, c.Item),   // Refresh: Reset is never logged (it drops the log)
+                ListChangeKind.Insert => rows.Insert(c.Index, c.Item),
+                ListChangeKind.Remove => rows.Remove(c.Index),
+                ListChangeKind.Set => rows.Set(c.Index, c.Item),
+                ListChangeKind.Move => rows.Move(c.Index, c.To),
+                _ => rows.Refresh(c.Index, c.Item),   // Refresh: Reset is never logged (it drops the log)
             };
             if (!applied)
             {
@@ -443,38 +485,34 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         return true;
     }
 
-    private void Read()
+    /// <summary>Logs a change already made to the list, which now has <paramref name="length"/> items, and re-runs its readers.</summary>
+    internal void Record(ListChangeKind kind, int index, int to, object? item, int length)
     {
-        CheckOwner();
-        observers.Track();
-    }
-
-    private void Record(ListChangeKind kind, int index, int to, T? item)
-    {
-        version++;
-        if (kind == ListChangeKind.Reset || logCount >= Math.Max(16, items.Count))
+        Version++;
+        this.length = length;
+        if (kind == ListChangeKind.Reset || Count >= Math.Max(16, length))
         {
             // Too many changes to replay cheaply, or a change that is only a diff: readers diff the whole list.
             DropLog();
         }
         else
         {
-            if (logCount == log.Length)
+            if (Count == log.Length)
             {
                 Array.Resize(ref log, Math.Max(4, log.Length * 2));
             }
 
-            log[logCount++] = new ListChange(kind, index, to, item);
+            log[Count++] = new ListChange(kind, index, to, item);
 
             // An insert counts ten times: a diff that only adds rows is about that much cheaper than one that removes
             // some. The items a RemoveAll has still to record, in "to", are gone from the list already.
             if (kind == ListChangeKind.Insert)
             {
-                shifts += 10L * (items.Count - 1 - index);
+                shifts += 10L * (length - 1 - index);
             }
             else if (kind == ListChangeKind.Remove)
             {
-                shifts += items.Count + to - index;
+                shifts += length + to - index;
             }
             else if (kind == ListChangeKind.Move)
             {
@@ -482,7 +520,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             }
         }
 
-        if (!trimQueued && logCount > 0)
+        if (!trimQueued && Count > 0)
         {
             // Queued for after the next flush, the one that runs this change's readers. Not Scheduler.AfterFlush: outside
             // an update that flushes at once, before the readers are even marked, and the log would be gone before any
@@ -512,13 +550,13 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
     private void DropLog()
     {
-        Array.Clear(log, 0, logCount);
-        logCount = 0;
+        Array.Clear(log, 0, Count);
+        Count = 0;
         shifts = 0;
-        logBase = version;
+        logBase = Version;
     }
 
-    private void CheckOwner()
+    internal void CheckOwner()
     {
 #if NWUI_ISOLATED
         var token = RenderState.CurrentToken;
@@ -535,7 +573,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
     private readonly struct ListChange
     {
-        public ListChange(ListChangeKind kind, int index, int to, T? item)
+        public ListChange(ListChangeKind kind, int index, int to, object? item)
         {
             Kind = kind;
             Index = index;
@@ -549,52 +587,6 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
         public int To { get; }
 
-        public T? Item { get; }
+        public object? Item { get; }
     }
-}
-
-internal enum ListChangeKind : byte
-{
-    Insert,
-    Remove,
-    Set,
-    Move,
-    Refresh,
-    Reset,
-}
-
-/// <summary>
-/// A list that can tell a reader what changed since a version it saw (<see cref="SignalList{T}"/>). Non-generic, so
-/// the replay that reads it (see <see cref="For{T, TKey}"/>) needs no code of its own per list type.
-/// </summary>
-internal interface IChangeLog
-{
-    int Version { get; }
-
-    /// <summary>The version of the last in-place change (<see cref="SignalList{T}.Touch(int)"/>).</summary>
-    int LastTouch { get; }
-
-    /// <summary>Tracks the list in the running computation.</summary>
-    void Track();
-
-    /// <summary>
-    /// Applies the changes made after <paramref name="since"/>, up to <see cref="Version"/> as it is when called, to
-    /// <paramref name="sink"/>, in order. False when they are not all known any more, or the sink refused one: the
-    /// reader then diffs the whole list.
-    /// </summary>
-    bool Replay(int since, IChangeSink sink);
-}
-
-/// <summary>Takes the changes of an <see cref="IChangeLog"/>, one at a time. Each returns false to stop.</summary>
-internal interface IChangeSink
-{
-    bool Insert(int index, object? item);
-
-    bool Remove(int index);
-
-    bool Set(int index, object? item);
-
-    bool Move(int from, int to);
-
-    bool Refresh(int index, object? item);
 }
