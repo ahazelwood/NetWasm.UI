@@ -281,7 +281,7 @@ Handlers of an [`EventChannel<T>`](#events) also run untracked.
 
 ```razor
 @code {
-    [Reactive] public partial string Search { get; set; } = "";
+    [Reactive("")] public partial string Search { get; set; }
 
     [Watch(nameof(Search))]
     private void OnSearch(string now, string before) => Log("searched for " + now + " after " + before);
