@@ -12,7 +12,7 @@ namespace Counter;
 
 public partial class SignupPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form class=\"signup\" novalidate><div $ class=\"field\"><label $>Name</label><input $ autocomplete=\"name\"></div><div $ class=\"field\"><label $>E-mail</label><input $ type=\"email\" autocomplete=\"email\"></div><div $ class=\"field\"><label $>Password</label><input $ type=\"password\" autocomplete=\"new-password\"></div><div $ class=\"field\"><label $>Repeat password</label><input $ type=\"password\" autocomplete=\"new-password\"></div><div $ class=\"field\"><label><input $> I accept the terms</label></div><button $ type=\"submit\"><!--$--></button><p class=\"result\" role=\"status\"><!--$--></p></form>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form class=\"signup\" novalidate><div $ class=\"field\"><label $>Name</label><input $ autocomplete=\"name\"></div><div $ class=\"field\"><label $>E-mail</label><input $ type=\"email\" autocomplete=\"email\"></div><div $ class=\"field\"><label $>Password</label><input $ type=\"password\" autocomplete=\"new-password\"></div><div $ class=\"field\"><label $>Repeat password</label><input $ type=\"password\" autocomplete=\"new-password\"></div><div $ class=\"field\"><label><input $> I accept the terms</label></div><button $ type=\"submit\"><!--$--></button><p class=\"result\" role=\"status\"><!--$--></p></form>", "form,div,label,input,div,label,input,div,label,input,div,label,input,div,input,button,$,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

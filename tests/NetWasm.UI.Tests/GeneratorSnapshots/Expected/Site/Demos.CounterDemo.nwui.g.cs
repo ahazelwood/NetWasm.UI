@@ -12,8 +12,8 @@ namespace Site.Demos;
 
 public partial class CounterDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-counter\"><p class=\"big\"><!--$--></p><p>doubled: <strong><!--$--></strong> · <!--$--></p><div class=\"row\"><button $ class=\"btn\">−1</button><button $ class=\"btn btn-primary\">+1</button><button $ class=\"btn\">Reset</button></div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"note\">Double digits! This paragraph is inserted by an @if block.</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-counter\"><p class=\"big\"><!--$--></p><p>doubled: <strong><!--$--></strong> · <!--$--></p><div class=\"row\"><button $ class=\"btn\">−1</button><button $ class=\"btn btn-primary\">+1</button><button $ class=\"btn\">Reset</button></div></div>", "div,$,$,$,button,button,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"note\">Double digits! This paragraph is inserted by an @if block.</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

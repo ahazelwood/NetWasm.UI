@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Clicker : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p class=\"clicker\"><button $><!--$-->: <!--$--></button></p>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<strong>busy</strong>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p class=\"clicker\"><button $><!--$-->: <!--$--></button></p>", "p,button,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<strong>busy</strong>", "strong");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

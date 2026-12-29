@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- For "scaling" mode's menus. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Primitives\NetWasm.UI.Primitives.csproj" />
     <!-- For "queries" mode. -->
     <ProjectReference Include="..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
@@ -24,6 +26,8 @@
     <!-- "models" mode: SignalList and [Reactive] items against a signal of a list. -->
     <AdditionalFiles Include="..\Shared\ModelsApp.nwui" />
     <Compile Include="..\Shared\ModelItems.cs;..\Shared\ModelCases.cs" />
+    <!-- "scaling" mode. -->
+    <Compile Include="..\Shared\ScalingCases.cs" />
     <Compile Include="..\NetWasmBench\Data.cs;..\NetWasmBench\Labels.cs" />
     <!-- The DOM-free workloads, for "reactive" mode. -->
     <Compile Include="..\NetWasmBench\ReactiveBench.cs;..\NetWasmBench\PlainBench.cs" />

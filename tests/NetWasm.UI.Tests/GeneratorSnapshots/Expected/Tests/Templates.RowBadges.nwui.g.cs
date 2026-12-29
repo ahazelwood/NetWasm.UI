@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class RowBadges : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><a $><!--$--></a></li>").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><a $><!--$--></a></li>", "li,a,$").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

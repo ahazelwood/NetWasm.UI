@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class PropForward : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div></div>", "div");
 
     public global::NetWasm.UI.Prop<
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/PropForward.nwui"

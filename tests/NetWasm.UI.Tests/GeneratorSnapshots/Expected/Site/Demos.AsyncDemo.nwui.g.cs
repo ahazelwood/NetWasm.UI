@@ -12,8 +12,8 @@ namespace Site.Demos;
 
 public partial class AsyncDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-async\"><input $ placeholder=\"Search languages…\" aria-label=\"Search\"><p class=\"muted\"><!--$--></p><ul $ class=\"chips\"></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li class=\"chip\"><!--$--></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-async\"><input $ placeholder=\"Search languages…\" aria-label=\"Search\"><p class=\"muted\"><!--$--></p><ul $ class=\"chips\"></ul></div>", "div,input,$,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li class=\"chip\"><!--$--></li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

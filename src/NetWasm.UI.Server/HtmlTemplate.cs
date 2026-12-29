@@ -197,20 +197,15 @@ internal sealed class HtmlTemplate
 
         root.Detach();
         holes.Insert(0, root);
+        root.Seal(holes);
         return new HtmlTemplate(root, holes);
     }
 
     /// <summary>Deep-copies the template and returns the copies of its holes (root first).</summary>
     public HtmlNode[] Clone()
     {
-        var map = new Dictionary<HtmlNode, HtmlNode>(holes.Count * 2);
-        root.DeepClone(map);
         var result = new HtmlNode[holes.Count];
-        for (var h = 0; h < holes.Count; h++)
-        {
-            result[h] = map[holes[h]];
-        }
-
+        root.DeepClone(result);
         return result;
     }
 
