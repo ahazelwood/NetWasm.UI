@@ -17,6 +17,7 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
     private readonly string folder = Directory.CreateTempSubdirectory("nwui-precompressed-").FullName;
     private WebApplication app = null!;
     private HttpClient client = null!;
+    private FileStream locked = null!;
 
     public async Task InitializeAsync()
     {
@@ -34,6 +35,9 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         Compress("shorter.mjs.br", Script[..100]);
         File.WriteAllText(Path.Combine(folder, "broken.mjs"), Script);
         File.WriteAllText(Path.Combine(folder, "broken.mjs.br"), "not Brotli at all, just text");
+        File.WriteAllText(Path.Combine(folder, "locked.mjs"), Script);
+        Compress("locked.mjs.br", Script);
+        locked = new FileStream(Path.Combine(folder, "locked.mjs.br"), FileMode.Open, FileAccess.Read, FileShare.None);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
@@ -94,7 +98,8 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
     [InlineData("/longer.mjs")]
     [InlineData("/shorter.mjs")]
     [InlineData("/broken.mjs")]
-    public async Task A_compressed_file_that_is_not_its_file_compressed_is_never_sent(string path)
+    [InlineData("/locked.mjs")]
+    public async Task A_compressed_file_that_is_not_its_file_compressed_or_cannot_be_read_is_never_sent(string path)
     {
         // The identity form, so the response compression middleware doesn't hide which file was read.
         using var plain = await Get(path, null);
@@ -139,6 +144,7 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
     {
         client.Dispose();
         await app.DisposeAsync();
+        await locked.DisposeAsync();
         Directory.Delete(folder, recursive: true);
     }
 }

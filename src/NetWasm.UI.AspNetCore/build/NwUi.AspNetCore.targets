@@ -78,8 +78,11 @@
   </Target>
 
   <!-- With the web SDK's own Brotli task, at its smallest size: a few seconds, once per publish. The files go to obj, so
-       a development build never has any. Pages aren't compressed: MapNetWasmUI changes them for each request. The task is
-       not a documented part of the SDK: without it, or when it fails, the client is published uncompressed, as before. -->
+       a development build never has any. Pages aren't compressed: MapNetWasmUI changes them for each request. A file the
+       client itself has compressed (app.mjs.br next to app.mjs) keeps that one: two for one path fail the publish.
+       The task is not a documented part of the SDK. When the tool behind it is missing or fails, the client is published
+       uncompressed, as before. An SDK that removes the task or renames a parameter does fail the publish (MSB4036,
+       MSB4064), which ContinueOnError doesn't cover: NetWasmUICompressClient=false is the way out then. -->
   <Target Name="_NetWasmUICompressClientFiles" BeforeTargets="ComputeResolvedFilesToPublishList" AfterTargets="_NetWasmUIPublishClientFiles"
           Condition="'$(NetWasmUIClientProject)' != '' and '$(NetWasmUICompressClient)' == 'true' and Exists('$(_StaticWebAssetsSdkToolAssembly)')">
     <PropertyGroup>
@@ -87,7 +90,7 @@
     </PropertyGroup>
     <RemoveDir Directories="$(_NwUiCompressedDir)" />
     <ItemGroup>
-      <_NwUiCompressible Include="@(_NwUiClientFile)" Condition="'%(Extension)' == '.wasm' or '%(Extension)' == '.mjs' or '%(Extension)' == '.js' or '%(Extension)' == '.css' or '%(Extension)' == '.json' or '%(Extension)' == '.svg' or '%(Extension)' == '.type-symbols' or '%(Extension)' == '.method-symbols'" />
+      <_NwUiCompressible Include="@(_NwUiClientFile)" Condition="!Exists('%(FullPath).br') and ('%(Extension)' == '.wasm' or '%(Extension)' == '.mjs' or '%(Extension)' == '.js' or '%(Extension)' == '.css' or '%(Extension)' == '.json' or '%(Extension)' == '.svg' or '%(Extension)' == '.type-symbols' or '%(Extension)' == '.method-symbols')" />
       <_NwUiCompressed Include="@(_NwUiCompressible->'$(_NwUiCompressedDir)%(RecursiveDir)%(Filename)%(Extension).br')"
                        RelatedAsset="%(FullPath)" RelatedAssetOriginalItemSpec="%(FullPath)"
                        RelativePath="$(NetWasmUIClientFolder)\%(RecursiveDir)%(Filename)%(Extension).br" />

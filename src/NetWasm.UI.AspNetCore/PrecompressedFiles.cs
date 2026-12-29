@@ -26,11 +26,13 @@ internal sealed class PrecompressedFiles : IContentTypeProvider
 
     /// <summary>
     /// The compressed files in <paramref name="root"/>; null when there are none. One that isn't its file compressed is
-    /// left out: a later publish without compression, into the same folder, leaves the old one beside the new file.
+    /// left out: a later publish without compression, into the same folder, leaves the old one beside the new file. So is
+    /// one that can't be read, as the app works without it.
     /// </summary>
     public static PrecompressedFiles? Find(string root, IContentTypeProvider types)
     {
-        var paths = Directory.EnumerateFiles(root, "*" + Extension, SearchOption.AllDirectories)
+        var everywhere = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        var paths = Directory.EnumerateFiles(root, "*" + Extension, everywhere)
             .Select(file => file[..^Extension.Length])
             .Where(IsCurrent)
             .Select(file => "/" + Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'))
@@ -94,12 +96,12 @@ internal sealed class PrecompressedFiles : IContentTypeProvider
             return false;
         }
 
-        using var original = File.OpenRead(file);
-        using var compressed = new BrotliStream(File.OpenRead(file + Extension), CompressionMode.Decompress);
-        var expected = new byte[32 * 1024];
-        var actual = new byte[expected.Length];
         try
         {
+            using var original = File.OpenRead(file);
+            using var compressed = new BrotliStream(File.OpenRead(file + Extension), CompressionMode.Decompress);
+            var expected = new byte[32 * 1024];
+            var actual = new byte[expected.Length];
             int read;
             do
             {
@@ -114,9 +116,9 @@ internal sealed class PrecompressedFiles : IContentTypeProvider
 
             return true;
         }
-        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return false; // not Brotli
+            return false; // not Brotli, or locked or not allowed to be read
         }
     }
 

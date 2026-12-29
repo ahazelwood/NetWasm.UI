@@ -332,8 +332,10 @@ to an app you already have. How the pieces behave:
   middleware makes at its default, fastest level: on .NET 10, the JavaScript and Wasm of
   `samples/Counter` are 142 KB instead of 214 KB, and the server compresses neither per request.
   The middleware still compresses pages, API responses, and client files for browsers without
-  Brotli. Development builds are not precompressed. `NetWasmUICompressClient=false` in the
-  server's project file turns it off.
+  Brotli. Development builds are not precompressed. A client file that already has a `.br` file next to
+  it keeps that one. `NetWasmUICompressClient=false` in the server's project file turns it off; use that
+  too if publishing with a newer .NET SDK fails with `MSB4036` or `MSB4064` for `BrotliCompress`, a task
+  of the SDK that it may change.
 - **Live reload.** `UseNetWasmUIDevServer` watches the client and its project references,
   republishes on change and reloads the browser, keeping signal and form state, like `nwui-dev`.
   Build errors show in the error overlay. It needs `dotnet run` (or

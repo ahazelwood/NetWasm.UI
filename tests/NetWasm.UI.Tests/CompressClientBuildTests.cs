@@ -20,6 +20,7 @@ public sealed class CompressClientBuildTests : IDisposable
               <Target Name="Publish">
                 <ItemGroup>
                   <Out Include="index.html;app.mjs;logo.png;browser/Client.wasm;browser/Client.wasm.type-symbols" />
+                  <Out Include="vendor.mjs;vendor.mjs.br" Condition="'$(WithItsOwn)' == 'true'" />
                 </ItemGroup>
                 <WriteLinesToFile File="$(PublishDir)%(Out.Identity)" Lines="{Script.Replace(";", "%3B", StringComparison.Ordinal)}" Overwrite="true" />
               </Target>
@@ -47,6 +48,16 @@ public sealed class CompressClientBuildTests : IDisposable
         Assert.Empty(Compressed("Server/bin/Release/net10.0/client"));
         using var brotli = new BrotliStream(File.OpenRead(Full("out/client/browser/Client.wasm.br")), CompressionMode.Decompress);
         Assert.Equal(File.ReadAllText(Full("out/client/browser/Client.wasm")), new StreamReader(brotli).ReadToEnd());
+    }
+
+    [Fact]
+    public void A_file_the_client_already_compressed_keeps_that_one()
+    {
+        Publish("-p:WithItsOwn=true");
+
+        Assert.Contains("app.mjs.br", Compressed("out/client"));
+        // The stand-in writes the same text to both: the publish neither failed nor replaced it with Brotli.
+        Assert.Equal(File.ReadAllText(Full("out/client/vendor.mjs")), File.ReadAllText(Full("out/client/vendor.mjs.br")));
     }
 
     [Fact]
