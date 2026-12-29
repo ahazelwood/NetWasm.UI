@@ -54,7 +54,7 @@ cache `browser/*.wasm`, because NetWasm file names do not change between builds.
 ## `DateTime.Now` or `DateTime.Today` is wrong
 
 They are in UTC in the browser, not in the user's time zone, and `ToLocalTime()` changes nothing.
-See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-time-zone).
+Use `UserTime.Now` and `UserTime.Today`. See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-time-zone).
 
 ## Build errors
 
