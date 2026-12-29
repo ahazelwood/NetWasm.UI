@@ -31,23 +31,23 @@ new TextField {
 #line hidden
 
 #line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                   Value
+                         Value
 #line hidden
  = 
 #line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                           draft
+                                DraftSignal
 #line hidden
 ,
 #line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                  Max
+                                       Max
 #line hidden
  = new(() => 
 #line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                         20
+                                              20
 #line hidden
 ), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("placeholder", "Add a tag, Esc clears"), global::NetWasm.UI.Html.Attr("aria-label", "New tag"), global::NetWasm.UI.Html.Attr("autocomplete", "off"), global::NetWasm.UI.Html.On("keydown", 
 #line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                                      OnKey
+                                                                                                                                           OnKey
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) } }, 
 #line (5,10)-(5,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
@@ -59,15 +59,15 @@ new AppButton {
 #line hidden
  = "primary", Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("type", "submit"), global::NetWasm.UI.Html.Attr("title", "Add the tag"), global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                   draft.Value.Trim().Length == 0
+                                                                                   Draft.Trim().Length == 0
 #line hidden
 ) },
 #line 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                    ChildContent
+                                                                                                              ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Add" })) }).With(2, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 8 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                             tags
+                             Tags
 #line hidden
 , tag => 
 #line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
@@ -87,11 +87,15 @@ new IconButton {
 #line hidden
 )), global::NetWasm.UI.Html.On("click", 
 #line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                   () => Remove(tag)
+                                                                                                         global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0) },
+(() => 
 #line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                                      ChildContent
+                                                                                                                   Remove(tag)
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0) },
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
+                                                                                                                                ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "×" })) }), (__nwRow, tag) => { __nwRow.Text(0, 1, 
 #line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
@@ -103,19 +107,19 @@ new AppButton {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                            compact.Value ? "btn-sm" : null
+                            Compact ? "btn-sm" : null
 #line hidden
 )), global::NetWasm.UI.Html.Attr("aria-pressed", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                              compact.Value ? "true" : "false"
+                                                                        Compact ? "true" : "false"
 #line hidden
 )), global::NetWasm.UI.Html.On("click", 
 #line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                           ToggleCompact
+                                                                                                               ToggleCompact
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
 #line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                                                                          ChildContent
+                                                                                                                              ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Compact" })) }, 
 #line (14,10)-(14,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
@@ -127,85 +131,103 @@ new AppButton {
 #line hidden
  = "ghost", Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                               tags.Value.Count == 0
+                                               Tags.Count == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
 #line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                 Clear
+                                                                           Clear
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
 #line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                                                                                        ChildContent
+                                                                                  ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Clear all" })) }).Text(4, () => 
 #line 16 "/_/site/Site.App/Demos/SplatDemo.nwui"
-                       log
+                       Log
 #line hidden
 ).Root;
     }
 
 #line 19 "/_/site/Site.App/Demos/SplatDemo.nwui"
        
-    private readonly Signal<string> draft = new("");
-    private readonly Signal<bool> compact = new(false);
-    private readonly Signal<string> log = new("Events from the component tags show up here.");
-    private readonly Signal<IReadOnlyList<string>> tags = new(new List<string> { "csharp", "wasm", "signals" });
+    [Reactive("")] private partial string Draft { get; set; }
+    [Reactive] private partial bool Compact { get; set; }
+    [Reactive("Events from the component tags show up here.")] private partial string Log { get; set; }
+    private SignalList<string> Tags { get; } = new(["csharp", "wasm", "signals"]);
 
     private void Add()
     {
-        var tag = draft.Value.Trim();
-        if (tag.Length == 0 || IndexOf(tag) >= 0)
+        var tag = Draft.Trim();
+        if (tag.Length == 0 || Tags.Contains(tag))
         {
             return;
         }
 
-        tags.Value = new List<string>(tags.Value) { tag };
-        draft.Value = "";
-        log.Value = "submit: added \"" + tag + "\"";
-    }
-
-    private int IndexOf(string tag)
-    {
-        for (var i = 0; i < tags.Value.Count; i++)
-        {
-            if (tags.Value[i] == tag)
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        Tags.Add(tag);
+        Draft = "";
+        Log = "submit: added \"" + tag + "\"";
     }
 
     private void OnKey(DomEvent e)
     {
         if (e.Key == "Escape")
         {
-            draft.Value = "";
-            log.Value = "keydown on <TextField>: Escape cleared the field";
+            Draft = "";
+            Log = "keydown on <TextField>: Escape cleared the field";
         }
     }
 
     private void Remove(string tag)
     {
-        var rest = new List<string>(tags.Value);
-        rest.Remove(tag);
-        tags.Value = rest;
-        log.Value = "click on <IconButton>: removed \"" + tag + "\"";
+        Tags.Remove(tag);
+        Log = "click on <IconButton>: removed \"" + tag + "\"";
     }
 
     private void ToggleCompact()
     {
-        compact.Value = !compact.Value;
-        log.Value = "click on <AppButton>: compact " + (compact.Value ? "on" : "off");
+        Compact = !Compact;
+        Log = "click on <AppButton>: compact " + (Compact ? "on" : "off");
     }
 
     private void Clear()
     {
-        tags.Value = new List<string>();
-        log.Value = "click on <AppButton>: cleared all tags";
+        Tags.Clear();
+        Log = "click on <AppButton>: cleared all tags";
     }
 
 
 #line default
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Draft = new("");
+
+    private partial string Draft
+    {
+        get => __nwReactive_Draft.Value;
+        set => __nwReactive_Draft.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Draft"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> DraftSignal => __nwReactive_Draft;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<bool> __nwReactive_Compact = new(default!);
+
+    private partial bool Compact
+    {
+        get => __nwReactive_Compact.Value;
+        set => __nwReactive_Compact.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Compact"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<bool> CompactSignal => __nwReactive_Compact;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Log = new("Events from the component tags show up here.");
+
+    private partial string Log
+    {
+        get => __nwReactive_Log.Value;
+        set => __nwReactive_Log.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Log"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> LogSignal => __nwReactive_Log;
 }
