@@ -510,6 +510,17 @@ public class PrerenderContributionTests
     }
 
     [Fact]
+    public void Times_are_in_UTC_whatever_the_build_machines_time_zone_is()
+    {
+        var (_, results) = Render("""
+            el(1, "p"); mount(1); flush();
+            done({ minutes: Math.abs(new Date(0).getTimezoneOffset()) });
+            """);
+
+        Assert.Equal(0, results.GetProperty("minutes").GetInt32());
+    }
+
+    [Fact]
     public void Attribute_entries_that_are_not_pairs_are_skipped()
     {
         var (page, _) = Render("""
@@ -572,6 +583,7 @@ public class PrerenderContributionTests
     private static string Run(string file, string[] args)
     {
         var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.Environment["TZ"] = "Asia/Kolkata";   // the build machine's time zone, which no page may show
         foreach (var a in args)
         {
             psi.ArgumentList.Add(a);

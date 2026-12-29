@@ -196,6 +196,10 @@ internal static class DialogParts
         // releasing the mouse outside the box does not.
         var pressedBackdrop = false;
 
+        // Our close() calls minus the close events that arrived. The browser sends the event in a later task, when the
+        // dialog may be open again, so an event is a close by the browser only when no call of ours accounts for it.
+        var pendingCloses = 0;
+
         // On the dismiss-layer stack while open, and the layer its content (a Tooltip) nests in. The browser closes
         // a modal dialog on Escape (the cancel below), so the layer only marks its place.
         DismissLayer.Context.Provide(DismissLayer.Register(() => state.Open.Value, () => state.Set(false), closedByBrowser: true));
@@ -224,7 +228,8 @@ internal static class DialogParts
 
             // Escape: keep the dialog open until the state says closed, so data-state="closed" is set first
             // and a CSS exit transition can run. A cancel the browser does not let us stop (Chrome, after
-            // repeated Escapes) and form method="dialog" still close it; the close event syncs the state then.
+            // repeated Escapes) and form method="dialog" still close it; the close event syncs the state then. The
+            // effect below calls close() for that too: it does nothing on a closed dialog, and evens out the count.
             // An Escape a layer above the dialog already used (a tooltip, a combobox list) leaves it open.
             On("cancel", () =>
             {
@@ -233,7 +238,13 @@ internal static class DialogParts
                     state.Set(false);
                 }
             }, ListenerFlags.PreventDefault),
-            On("close", () => state.Set(false)),
+            On("close", () =>
+            {
+                if (--pendingCloses < 0)
+                {
+                    state.Set(false);
+                }
+            }),
             On("pointerdown", e => pressedBackdrop = OnBackdrop(e)),
             OnClick(e =>
             {
@@ -264,6 +275,7 @@ internal static class DialogParts
             {
                 var back = state.ReturnFocus;
                 state.ReturnFocus = null;
+                pendingCloses++;
                 dialog.Close();
                 back?.Focus();
                 return;

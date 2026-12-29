@@ -12,7 +12,7 @@ namespace Hosted.Client.Pages;
 
 public partial class HomePage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container narrow page\"><p class=\"eyebrow\">NetWasm.UI + ASP.NET Core</p><h1>Hello, <span class=\"grad\">world!</span></h1><p class=\"lead\">Welcome to your new app. The UI is C# compiled to WebAssembly; the API next to it is ASP.NET Core.</p><div $ class=\"cta\"></div></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container narrow page\"><p class=\"eyebrow\">NetWasm.UI + ASP.NET Core</p><h1>Hello, <span class=\"grad\">world!</span></h1><p class=\"lead\">Welcome to your new app. The UI is C# compiled to WebAssembly; the API next to it is ASP.NET Core.</p><div $ class=\"cta\"></div></section>", "section,div");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

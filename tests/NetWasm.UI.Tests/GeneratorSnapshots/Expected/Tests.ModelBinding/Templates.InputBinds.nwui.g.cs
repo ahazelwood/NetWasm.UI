@@ -19,9 +19,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class InputBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"agree\" type=\"checkbox\"><input $ id=\"tag-red\" type=\"checkbox\"><input $ id=\"tag-green\" type=\"checkbox\"><!--@--><!--@--><input $ id=\"flag-yes\" type=\"radio\" name=\"flag\"><input $ id=\"flag-no\" type=\"radio\" name=\"flag\"><input $ id=\"live\" type=\"radio\" name=\"live\"><input $ id=\"volume\" type=\"range\" min=\"0\" max=\"11\"><input $ id=\"ratio\" type=\"range\" step=\"0.25\"><input $ id=\"color\" type=\"color\"><input $ id=\"email\" type=\"email\"><input $ id=\"month\" type=\"month\"><input $ id=\"week\" type=\"week\"><div $ id=\"note\" contenteditable=\"plaintext-only\"></div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input type=\"checkbox\" class=\"pick\">");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<input type=\"radio\" name=\"size\" class=\"size\">");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"agree\" type=\"checkbox\"><input $ id=\"tag-red\" type=\"checkbox\"><input $ id=\"tag-green\" type=\"checkbox\"><!--@--><!--@--><input $ id=\"flag-yes\" type=\"radio\" name=\"flag\"><input $ id=\"flag-no\" type=\"radio\" name=\"flag\"><input $ id=\"live\" type=\"radio\" name=\"live\"><input $ id=\"volume\" type=\"range\" min=\"0\" max=\"11\"><input $ id=\"ratio\" type=\"range\" step=\"0.25\"><input $ id=\"color\" type=\"color\"><input $ id=\"email\" type=\"email\"><input $ id=\"month\" type=\"month\"><input $ id=\"week\" type=\"week\"><div $ id=\"note\" contenteditable=\"plaintext-only\"></div></section>", "section,input,input,input,@,@,input,input,input,input,input,input,input,input,input,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input type=\"checkbox\" class=\"pick\">", "input");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<input type=\"radio\" name=\"size\" class=\"size\">", "input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

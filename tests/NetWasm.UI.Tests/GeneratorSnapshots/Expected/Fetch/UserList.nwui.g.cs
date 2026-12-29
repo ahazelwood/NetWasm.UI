@@ -12,8 +12,8 @@ namespace Fetch;
 
 public partial class UserList : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul class=\"users\"></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li class=\"user\"><button $><!--$--></button> <small><!--$--></small></li>").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul class=\"users\"></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li class=\"user\"><button $><!--$--></button> <small><!--$--></small></li>", "li,button,$,$").Listen(1, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     private 
 #line 8 "/_/samples/Fetch/UserList.nwui"
