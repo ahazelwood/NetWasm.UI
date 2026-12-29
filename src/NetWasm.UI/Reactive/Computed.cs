@@ -17,10 +17,6 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     // The value is one that readers have seen: false before the first, and after a formula that threw.
     private bool initialized;
 
-    // The formula threw, and the readers have not been told of a change since. State stays Dirty, so that the next read
-    // tries again; without this, a change would look like one they already know.
-    private bool failed;
-
     public Computed(Func<T> compute, IEqualityComparer<T>? comparer = null)
     {
         this.compute = compute;
@@ -96,16 +92,7 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     {
         if (State == Check)
         {
-            try
-            {
-                ResolveCheck();
-            }
-            catch (Exception)
-            {
-                // A value this one reads throws. The formula decides what that means, as it did the first time.
-                State = Dirty;
-            }
-
+            ResolveGuarded();
             if (State == Clean)
             {
                 return;
@@ -114,6 +101,7 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 
         var previous = value;
         var first = !initialized;
+        initialized = false;    // stays so if the formula throws: its readers then run again for any value
         Recompute();
         initialized = true;
         if (first || !comparer.Equals(previous, value))
@@ -131,16 +119,10 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
         {
             value = compute();
         }
-        catch
-        {
-            // Whoever saw the exception runs again when there is a value, also when it is the one from before.
-            initialized = false;
-            failed = true;
-            throw;
-        }
         finally
         {
             Tracker.Current = previous;
+            State = Failed;
         }
 
         State = Clean;
@@ -148,15 +130,14 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 
     internal override void MarkDirty()
     {
-        if ((State == Dirty && !failed) || IsDisposed)
+        if (State == Dirty || IsDisposed)
         {
             return;
         }
 
-        var tell = State == Clean || failed;
-        failed = false;
+        var told = State == Check;
         State = Dirty;
-        if (tell)
+        if (!told)
         {
             observers.NotifyCheck();
         }
@@ -164,18 +145,13 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 
     internal override void MarkCheck()
     {
-        if ((State != Clean && !failed) || IsDisposed)
+        if (State is Check or Dirty || IsDisposed)
         {
             return;
         }
 
-        // After a formula that threw there is no value to keep: it stays Dirty.
-        if (!failed)
-        {
-            State = Check;
-        }
-
-        failed = false;
+        // After a formula that threw there is no value to keep.
+        State = State == Clean ? Check : Dirty;
         observers.NotifyCheck();
     }
 

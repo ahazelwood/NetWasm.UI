@@ -237,19 +237,6 @@ public class Effect : Computation
         }
     }
 
-    // A throwing derived value makes the effect re-run, so the exception surfaces (and is reported) when it reads it.
-    private void ResolveGuarded()
-    {
-        try
-        {
-            ResolveCheck();
-        }
-        catch (Exception)
-        {
-            State = Dirty;
-        }
-    }
-
     internal override void MarkDirty()
     {
         if (IsDisposed)
