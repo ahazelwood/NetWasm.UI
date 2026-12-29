@@ -117,7 +117,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
 - Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
-  changes them, and tag and attribute names are read once per page.
+  changes them, and most tag and attribute names that repeat on a long page are read once.
 - Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
