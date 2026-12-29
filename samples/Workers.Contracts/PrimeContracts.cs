@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using NetWasm.UI.Workers;
@@ -8,13 +7,13 @@ using NetWasm.UI.Workers;
 namespace Workers.Contracts;
 
 /// <summary>Prime work for one dedicated worker, which keeps its state between calls.</summary>
-[WorkerContract(Worker = "Workers.Primes", JsonContext = typeof(PrimeJson))]
+[WorkerContract(Worker = "Workers.Primes")]
 public interface IPrimeWorker
 {
     /// <summary>Counts the primes up to <paramref name="limit"/>, reporting each percent.</summary>
     Task<int> CountAsync(int limit, IProgress<int>? progress = null, CancellationToken cancellationToken = default);
 
-    /// <summary>Statistics for a range: a JSON argument and result.</summary>
+    /// <summary>Statistics for a range: a class as argument and as result.</summary>
     Task<PrimeStats> StatsAsync(PrimeRange range, CancellationToken cancellationToken = default);
 
     /// <summary>The primes from <paramref name="from"/> on, without end: the caller stops reading.</summary>
@@ -48,10 +47,4 @@ public sealed class PrimeStats
     public int Largest { get; set; }
 
     public int TwinPairs { get; set; }
-}
-
-[JsonSerializable(typeof(PrimeRange))]
-[JsonSerializable(typeof(PrimeStats))]
-public sealed partial class PrimeJson : JsonSerializerContext
-{
 }

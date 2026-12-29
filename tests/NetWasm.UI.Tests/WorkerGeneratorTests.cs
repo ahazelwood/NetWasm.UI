@@ -194,7 +194,7 @@ public class WorkerGeneratorTests
     [InlineData("Task<int> A(int x); Task<int> A(string x);", "overload", "new NetWasm.UI.Services()")]
     [InlineData("int Sync();", "must return Task", "new NetWasm.UI.Services()")]
     [InlineData("Task Out(out int x);", "ref", "new NetWasm.UI.Services()")]
-    [InlineData("Task<System.DateTimeOffset> When();", "JsonContext", "new NetWasm.UI.Services()")]
+    [InlineData("Task<System.Uri> Where();", "JsonContext", "new NetWasm.UI.Services()")]
     [InlineData("Task<int> A(int x); Task<int> A(string x);", "overload", "new NetWasm.UI.NetWasmAppBuilder(\"http://localhost/\").Services")]
     [InlineData("int Sync();", "must return Task", "new NetWasm.UI.NetWasmAppBuilder(\"http://localhost/\").Services")]
     public void Invalid_contracts_report_NWUI101(string members, string message, string services)

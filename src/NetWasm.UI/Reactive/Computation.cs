@@ -248,6 +248,9 @@ public abstract class Computation : IDisposable
     internal const byte Check = 1;
     internal const byte Dirty = 2;
 
+    // A Computed whose formula threw. Dirty, but its readers have not been told of a change since.
+    internal const byte Failed = 3;
+
     internal byte State;
 
     /// <summary>Called by a source when its value changed.</summary>
@@ -272,6 +275,19 @@ public abstract class Computation : IDisposable
         if (State == Check)
         {
             State = Clean;
+        }
+    }
+
+    // A throwing derived value makes an effect or a Computed run again, so the exception surfaces where it reads it.
+    internal void ResolveGuarded()
+    {
+        try
+        {
+            ResolveCheck();
+        }
+        catch (Exception)
+        {
+            State = Dirty;
         }
     }
 

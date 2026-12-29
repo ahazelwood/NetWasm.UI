@@ -141,6 +141,10 @@ internal sealed class TemplateEmitter
     private ISet<string> textSlots = EmptySet;
     private static readonly ISet<string> EmptySet = new HashSet<string>();
 
+    // For the [Effect] and [Watch] methods: the app's own attributes of those names, and the preprocessor symbols.
+    private string? ownEffects;
+    private string? symbols;
+
     private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding, ISet<string>? componentProps)
     {
         this.genericComponents = genericComponents;
@@ -164,7 +168,9 @@ internal sealed class TemplateEmitter
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
     /// <param name="textSlots"><c>Class.Prop</c> for the slot properties marked <c>[SlotText]</c>; none when null.</param>
     /// <param name="lazyTypes">What the name <c>Lazy</c> can mean (see <see cref="LazyName"/>); only the built-in view when null.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null)
+    /// <param name="ownEffects">The app's own attributes named <c>Effect</c> or <c>Watch</c> (<see cref="EffectNames.OwnOf"/>); none when null.</param>
+    /// <param name="symbols">The project's preprocessor symbols, separated by <c>;</c>, for <c>#if</c> in <c>@code</c>.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null, string? ownEffects = null, string? symbols = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
         foreach (var u in file.Usings)
@@ -178,6 +184,8 @@ internal sealed class TemplateEmitter
 
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         e.textSlots = textSlots ?? EmptySet;
+        e.ownEffects = ownEffects;
+        e.symbols = symbols;
         e.lazyIsComponent = new System.Lazy<bool>(() => LazyName.IsComponent(
             lazyTypes, ns, file.Usings, genericComponents is not null && genericComponents.TryGetValue("Lazy", out var generic) ? generic.TypeParams.Length : 0));
         return e.EmitFile(file, ns, className);
@@ -206,6 +214,15 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append("        OnInit();\n");
+
+        // [Effect] and [Watch] methods start after OnInit, which may still set what they read.
+        foreach (var (before, method, after) in TemplateReactive.Starts(file, ns, ownEffects, symbols))
+        {
+            sb.Append("        ").Append(before);
+            User(method);
+            sb.Append(after).Append(";\n");
+        }
+
         if (binding.ModelBinding)
         {
             // Without NetWasmUIModelBinding a template emits what it always did: the field's id replaces a written one.

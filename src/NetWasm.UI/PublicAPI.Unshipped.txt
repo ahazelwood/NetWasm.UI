@@ -23,10 +23,20 @@ static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Action!>! make) -
 static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Func<System.Threading.Tasks.Task!>!>! make) -> System.Action!
 static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Delegate!>! make) -> System.Action!
 static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
+static NetWasm.UI.Html.OnFormReset(NetWasm.UI.Element! control, System.Action! handler) -> System.IDisposable!
 static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
 virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool
 static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
+NetWasm.UI.Reactive.EffectAttribute
+NetWasm.UI.Reactive.EffectAttribute.EffectAttribute() -> void
+NetWasm.UI.Reactive.WatchAttribute
+NetWasm.UI.Reactive.WatchAttribute.Member.get -> string!
+NetWasm.UI.Reactive.WatchAttribute.WatchAttribute(string! member) -> void
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
 NetWasm.UI.UserTime

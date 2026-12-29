@@ -45,6 +45,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `Html.OnFormReset(control, handler)` (#227) tells a control that keeps its value in a signal that its
+  form was reset, after the browser reset its own inputs. It has its own module, `nwui.formreset`,
+  bundled only into apps that use it; an app that supplies its own browser modules needs it then
+  (docs/embedding.md). `TestRenderer.ResetForm(form)` resets a form in a test. See "Follow a form
+  reset" in docs/forms.md.
 - `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
   there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
   with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
@@ -52,8 +57,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   that don't use it download nothing for it. An app that supplies its own browser modules and uses it
   needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
   docs/js-interop.md.
-- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
-  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -74,6 +77,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- Workers: a `[WorkerContract]` can send your own classes, records and structs, `decimal`, dates and
+  times, `Guid`, enums, lists and dictionaries without a `JsonContext`, which used to be error `NWUI101`.
+  Generated code sends them as bytes, so the app and the worker no longer need System.Text.Json's
+  serializer for them: `samples/Workers` and `samples/Tsp` are less than half their size. A contract
+  with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
+  fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
+  or wait forever. See "Send your own types" in docs/workers.md.
 - `NwUi.AspNetCore`: `dotnet publish` compresses the client files with Brotli at its smallest size, and
   `MapNetWasmUI` sends those files to browsers that accept them. A .NET 10 server that compressed per
   request at the default level sent 214 KB of JavaScript and Wasm for `samples/Counter`, and now sends
@@ -85,8 +95,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
+- `Watch(() => value, (now, before) => …)` calls code when one value changes, with the new and the old
+  value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
+  the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
+  value it read changes, so `OnInit` no longer has to create the effect. See "Run code when something
+  changes" in docs/reactivity.md, which also explains when to use neither. A method `Watch` of your own
+  that takes the same arguments and comes from `using static` is now ambiguous (CS0121): call it by its
+  class name.
+
 ### Changed
 
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
   brought the base library's widening array copy into the Wasm module. No behavior or API change.
 - The template generator writes each template's holes next to its HTML, so an app whose templates are all
@@ -134,6 +154,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
+  formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
+  one can also catch its exception on every update, not only the first time.
 - Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
   several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
   and a lambda no longer gives CS0201.
