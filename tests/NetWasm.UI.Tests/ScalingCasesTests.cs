@@ -1,3 +1,4 @@
+using NetWasm.UI.Dom;
 using NetWasm.UI.Server;
 using NetWasmBench;
 
@@ -60,6 +61,38 @@ public sealed class ScalingCasesTests : RendererTest
         {
             Assert.Equal((n + 6) / 7, options.Count(o => !o.Attributes.ContainsKey("hidden")));
         }
+    }
+
+    // WasmBench has no document to look in, so its menus keep their items in the order they were made.
+    private sealed class OrderCheck(FakeDomHost dom) : IDomHost, IDomOrderQueries
+    {
+        public int Asked { get; private set; }
+
+        public int OutOfOrder { get; private set; }
+
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => dom.ApplyBatch(ops);
+
+        public int ComparePosition(int firstId, int secondId)
+        {
+            var order = dom.ComparePosition(firstId, secondId);
+            Asked++;
+            OutOfOrder += order < 0 ? 0 : 1;
+            return order;
+        }
+    }
+
+    [Fact]
+    public void Menu_items_are_made_in_the_order_they_have_on_the_page()
+    {
+        Renderer.Reset();
+        var host = new OrderCheck(Dom);
+        Renderer.Initialize(host);
+        App.Mount(new Root(), "#app");
+
+        ScalingCases.Run("menu:", 3, [20], [10, 100], _ => { });
+
+        Assert.NotEqual(0, host.Asked);
+        Assert.Equal(0, host.OutOfOrder);
     }
 
     [Fact]

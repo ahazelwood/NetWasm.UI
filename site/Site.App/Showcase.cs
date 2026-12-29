@@ -44,6 +44,18 @@ public static class Showcase
         "https://github.com/matengo/NetWasm.UI.Magic",
         null);
 
+    public static readonly Project Metro = new(
+        "Metro",
+        "A live map of a made-up city's metro. Close a station, and a Web Worker plays a thousand days and streams how late the trains get.",
+        "https://github.com/ahazelwood/NetWasm.UI.Showcase",
+        "https://ahazelwood.github.io/NetWasm.UI.Showcase/metro/");
+
+    public static readonly Project Darkroom = new(
+        "Darkroom",
+        "A photo editor: light, color, a tone curve and grain, worked out by a pool of Web Workers. Your photo stays in the browser.",
+        "https://github.com/ahazelwood/NetWasm.UI.Showcase",
+        "https://ahazelwood.github.io/NetWasm.UI.Showcase/darkroom/");
+
     public static readonly Project RawHtml = new(
         "NwUi.Contrib.RawHtml",
         "Raw HTML, sanitized by default: Html.Raw(html) in place and Html.InnerHtml(html) as an element's content, with allowlist policies, prerendering and Trusted Types support.",
@@ -63,7 +75,7 @@ public static class Showcase
         "https://ahazelwood.github.io/NetWasm.UI.Contrib.Virtualization/");
 
     public static readonly Project[] ComponentLibraries = [Kit, Dnet, Blaizio];
-    public static readonly Project[] AppsAndSamples = [CloudflareWorkers, Magic];
+    public static readonly Project[] AppsAndSamples = [CloudflareWorkers, Magic, Metro, Darkroom];
     public static readonly Project[] Packages = [RawHtml, Styles, Virtualization];
 
     /// <summary>The projects the home page features.</summary>

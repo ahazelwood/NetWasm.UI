@@ -80,17 +80,12 @@ internal sealed class HtmlNode
 
     public void RemoveAttribute(string name)
     {
-        var list = OwnAttributes();
-        if (list is null)
+        // Looked up first: a clone that hasn't the attribute goes on sharing the template's list.
+        for (var i = 0; i < (Attributes?.Count ?? 0); i++)
         {
-            return;
-        }
-
-        for (var i = 0; i < list.Count; i++)
-        {
-            if (list[i].Key == name)
+            if (Attributes![i].Key == name)
             {
-                list.RemoveAt(i);
+                OwnAttributes()!.RemoveAt(i);
                 return;
             }
         }
