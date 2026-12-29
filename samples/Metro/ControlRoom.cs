@@ -33,7 +33,7 @@ public sealed record Departure(MetroLine Line, string To, int Due, int Late, int
 public partial class ControlRoom
 {
     private const int TrainsPerDirection = 14;
-    private const int ForecastDays = 3000;
+    private const int ForecastDays = 1000;
 
     // One second on the page is a minute in the city.
     private const double Speed = 60;
