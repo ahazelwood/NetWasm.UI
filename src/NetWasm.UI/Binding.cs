@@ -785,7 +785,17 @@ public static class Binding
 
     private static Content[] TextBinding<T>(Model<T> model, Func<T, string> format, Parser<T> parse, BindOptions? options)
     {
-        var binding = new TextBinder<T>(model, format, parse, options);
+        // The binding itself works on text, so it is compiled once and not again for each type bound.
+        var binding = new TextBinder(() => format(model.Value), text =>
+        {
+            if (!parse(text, out var value))
+            {
+                return false;
+            }
+
+            model.Value = value;
+            return true;
+        }, model.Field, options);
         var content = binding.OnChangeOnly
             ? new Content[] { Value(binding.Display), OnChange(binding.Commit) }
             : new Content[] { Value(binding.Display), OnInput(binding.Input), On("compositionend", binding.Input), OnChange(binding.Commit) };
@@ -796,11 +806,12 @@ public static class Binding
     /// The state of one text-like binding. While the user types, the element keeps their text as long as the model
     /// holds what that text produced; on commit it shows the model's value again.
     /// </summary>
-    private sealed class TextBinder<T>
+    private sealed class TextBinder
     {
-        private readonly Model<T> model;
-        private readonly Func<T, string> format;
-        private readonly Parser<T> parse;
+        private readonly Func<string> read;
+        // Writes the value the text stands for; false, and nothing written, when it doesn't parse.
+        private readonly Func<string, bool> write;
+        private readonly Forms.FormField? field;
         private readonly Action? after;
         private readonly int debounce;
 
@@ -812,11 +823,11 @@ public static class Binding
         private IDisposable? pending;
         private string? pendingText;
 
-        public TextBinder(Model<T> model, Func<T, string> format, Parser<T> parse, BindOptions? options)
+        public TextBinder(Func<string> read, Func<string, bool> write, Forms.FormField? field, BindOptions? options)
         {
-            this.model = model;
-            this.format = format;
-            this.parse = parse;
+            this.read = read;
+            this.write = write;
+            this.field = field;
             after = options?.Callback();
             debounce = options?.Debounce ?? 0;
             delay = options?.Delay;
@@ -843,7 +854,7 @@ public static class Binding
         public string Display()
         {
             _ = version.Value;
-            var shown = format(model.Value);
+            var shown = read();
             if (typed is not null)
             {
                 if (shown == echo)
@@ -868,7 +879,7 @@ public static class Binding
             {
                 // Mid-composition (IME): keep the text, write when the composition ends.
                 typed = e.Value;
-                echo = Tracker.Untracked(() => format(model.Value));
+                echo = Tracker.Untracked(read);
                 return;
             }
 
@@ -877,7 +888,7 @@ public static class Binding
                 pending?.Dispose();
                 pendingText = e.Value;
                 typed = e.Value;
-                echo = Tracker.Untracked(() => format(model.Value));
+                echo = Tracker.Untracked(read);
                 pending = delay(debounce, () =>
                 {
                     pending = null;
@@ -908,7 +919,7 @@ public static class Binding
                 WriteText(e.Value);
             }
 
-            model.Field?.MarkTouched();
+            field?.MarkTouched();
             typed = null;
             version.Value++;
         });
@@ -916,13 +927,12 @@ public static class Binding
         private void WriteText(string text) => Scheduler.Batch(() =>
         {
             typed = text;
-            if (parse(text, out var value))
+            if (write(text))
             {
-                model.Value = value;
                 after?.Invoke();
             }
 
-            echo = Tracker.Untracked(() => format(model.Value));
+            echo = Tracker.Untracked(read);
         });
     }
 }
