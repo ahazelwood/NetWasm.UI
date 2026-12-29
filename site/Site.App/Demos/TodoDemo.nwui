@@ -1,76 +1,56 @@
 @* A keyed list: adding, toggling or removing an item touches only that item's nodes. *@
+@using System.Linq
 <div class="demo-todos">
     <form class="row" @onsubmit="Add">
-        <input placeholder="What needs doing?" aria-label="New todo" @bind="draft" />
-        <button class="btn btn-primary" type="submit" disabled="@(draft.Value.Trim().Length == 0)">Add</button>
+        <input placeholder="What needs doing?" aria-label="New todo" @bind="Draft" />
+        <button class="btn btn-primary" type="submit" disabled="@(Draft.Trim().Length == 0)">Add</button>
     </form>
     <ul class="todo-list">
-        @foreach (var item in items) {
-            <li @key="item.Id" class="@(item.Done.Value ? "todo done" : "todo")">
+        @foreach (var item in Items) {
+            <li @key="item.Id" class="@(item.Done ? "todo done" : "todo")">
                 <label><input @bind="item.Done" /> @item.Title</label>
-                <button class="remove" title="Remove" @onclick="() => Remove(item)">&times;</button>
+                <button class="remove" title="Remove" @onclick="Items.Remove(item)">&times;</button>
             </li>
         }
     </ul>
-    <p class="muted">@remaining of @items.Value.Count remaining</p>
+    <p class="muted">@Remaining of @Items.Count remaining</p>
 </div>
 
 @code {
-    public sealed class Todo(int id, string title)
+    [Reactive]
+    public sealed partial class Todo(int id, string title)
     {
         public int Id { get; } = id;
         public string Title { get; } = title;
-        public Signal<bool> Done { get; } = new(false);
+        public partial bool Done { get; set; }
     }
 
     private int nextId = 3;
-    private readonly Signal<string> draft = new("");
-    private readonly Signal<IReadOnlyList<Todo>> items = new(new List<Todo>
-    {
+
+    [Reactive("")] private partial string Draft { get; set; }
+
+    // A list whose changes are reactive: Add builds one row, Remove takes one away.
+    private SignalList<Todo> Items { get; } = new(
+    [
         new(1, "Write a component in C#"),
         new(2, "Compile it to WebAssembly"),
         new(3, "Ship a tiny site"),
-    });
+    ]);
 
-    private Computed<int> remaining = null!;
+    // Cached: worked out again only when the list or a Done it reads changes.
+    [Computed] private partial int Remaining { get; }
 
-    partial void OnInit() => remaining = new Computed<int>(() =>
-    {
-        var n = 0;
-        foreach (var item in items.Value)
-        {
-            if (!item.Done.Value)
-            {
-                n++;
-            }
-        }
-
-        return n;
-    });
+    private int ComputeRemaining() => Items.Count(t => !t.Done);
 
     private void Add()
     {
-        var title = draft.Value.Trim();
+        var title = Draft.Trim();
         if (title.Length == 0)
         {
             return;
         }
 
-        items.Value = new List<Todo>(items.Value) { new(++nextId, title) };
-        draft.Value = "";
-    }
-
-    private void Remove(Todo todo)
-    {
-        var rest = new List<Todo>();
-        foreach (var item in items.Value)
-        {
-            if (item != todo)
-            {
-                rest.Add(item);
-            }
-        }
-
-        items.Value = rest;
+        Items.Add(new(++nextId, title));
+        Draft = "";
     }
 }
