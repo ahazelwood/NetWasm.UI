@@ -89,11 +89,14 @@ to every instance. The instances share it.
 | `nwui.events` | Acting on the live event: `DomEvent.PreventDefault()`, `DataTransferTypes`, `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(maxLength)`, `ReadClipboardText(maxLength)` | `events.mjs` (`$(NetWasmUIEventsModulePath)`) | |
 | `nwui.eventdata` | Reading the live event's `DomEvent.TargetScroll`, `Offset`, `Page`, `WheelDelta`, `Touches`, `ChangedTouches`, `Code` or `IsTrusted` | `eventdata.mjs` (`$(NetWasmUIEventDataModulePath)`) | |
 | `nwui.pointer` | `DomEvent.PointerId` | `pointer.mjs` (`$(NetWasmUIPointerModulePath)`) | |
+| `nwui.target` | `DomEvent.TargetMatches(…)`, `DomEvent.TargetAttribute(…)` | `target.mjs` (`$(NetWasmUITargetModulePath)`) | |
+| `nwui.capslock` | `DomEvent.CapsLock` | `capslock.mjs` (`$(NetWasmUICapsLockModulePath)`) | |
 | `nwui.capture` | `Element.HasPointerCapture(pointerId)` | `capture.mjs` (`$(NetWasmUICaptureModulePath)`) | |
 | `nwui.selection` | `Element.GetSelectionRange()` | `selection.mjs` (`$(NetWasmUISelectionModulePath)`) | |
 | `nwui.textselection` | `Element.GetTextSelection()`, `Element.SetTextSelection(…)`, `Html.SelectedText()` | `textselection.mjs` (`$(NetWasmUITextSelectionModulePath)`) | |
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 | `nwui.keep` | Kept pages and content: `Route.KeepAlive`, `Html.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
+| `nwui.time` | The user's time zone: `UserTime` | `time.mjs` (`$(NetWasmUITimeModulePath)`) | |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
 declaration, the build stops with `NWSDK108`:
@@ -106,11 +109,14 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.events" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.eventdata" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.pointer" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.target" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.capslock" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.capture" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.selection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.textselection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.keep" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.time" HostSupplied="true" />
 ```
 
 Then import them once on the page and pass them to `open()`:
@@ -123,11 +129,14 @@ import * as resize from "/nwui/resize.mjs";
 import * as events from "/nwui/events.mjs";
 import * as eventdata from "/nwui/eventdata.mjs";
 import * as pointer from "/nwui/pointer.mjs";
+import * as target from "/nwui/target.mjs";
+import * as capslock from "/nwui/capslock.mjs";
 import * as capture from "/nwui/capture.mjs";
 import * as selection from "/nwui/selection.mjs";
 import * as textselection from "/nwui/textselection.mjs";
 import * as scroll from "/nwui/scroll.mjs";
 import * as keep from "/nwui/keep.mjs";
+import * as time from "/nwui/time.mjs";
 
 const app = await open({
   modules: {
@@ -139,11 +148,14 @@ const app = await open({
     "nwui.events": events,
     "nwui.eventdata": eventdata,
     "nwui.pointer": pointer,
+    "nwui.target": target,
+    "nwui.capslock": capslock,
     "nwui.capture": capture,
     "nwui.selection": selection,
     "nwui.textselection": textselection,
     "nwui.scroll": scroll,
     "nwui.keep": keep,
+    "nwui.time": time,
   },
 });
 ```
