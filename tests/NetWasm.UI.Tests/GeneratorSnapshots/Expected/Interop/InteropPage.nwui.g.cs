@@ -12,7 +12,7 @@ namespace Interop;
 
 public partial class InteropPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>JS interop</h1><!--@--><p>Level: <strong id=\"level\"><!--$--></strong></p><label>Step<select $ id=\"step\"><option $>One at a time</option><option $>Two at a time</option></select></label><button $ id=\"down\">Down</button><button $ id=\"up\">Up</button><button $ id=\"toggle\"><!--$--> meter</button><button $ id=\"title\">Show in the title</button><button $ id=\"reset\">Reset</button></main>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>JS interop</h1><!--@--><p>Level: <strong id=\"level\"><!--$--></strong></p><label>Step<select $ id=\"step\"><option $>One at a time</option><option $>Two at a time</option></select></label><button $ id=\"down\">Down</button><button $ id=\"up\">Up</button><button $ id=\"toggle\"><!--$--> meter</button><button $ id=\"title\">Show in the title</button><button $ id=\"reset\">Reset</button></main>", "main,@,$,select,option,option,button,button,button,$,button,button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

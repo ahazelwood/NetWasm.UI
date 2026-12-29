@@ -12,8 +12,8 @@ namespace Counter.Components;
 
 public partial class Panel : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"panel\"><div $ class=\"panel-head\"><h3><!--$--></h3></div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"panel-actions\"></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"panel\"><div $ class=\"panel-head\"><h3><!--$--></h3></div></div>", "div,div,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"panel-actions\"></div>", "div");
 
     public global::NetWasm.UI.Prop<
 #line 12 "/_/samples/Counter/Components/Panel.nwui"

@@ -12,9 +12,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class StringRows : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"string-rows\"><ul $ class=\"keyed\"></ul><ul $ class=\"initial\"></ul><ul $ class=\"plain\"></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<em>long</em>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"string-rows\"><ul $ class=\"keyed\"></ul><ul $ class=\"initial\"></ul><ul $ class=\"plain\"></ul></div>", "div,ul,ul,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<em>long</em>", "em");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

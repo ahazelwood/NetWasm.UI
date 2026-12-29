@@ -12,12 +12,12 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Chart : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<figure><svg viewBox=\"0 0 100 10\"><g $ class=\"dots\"></g><!--@--><!--@--><!--@--><foreignObject $ width=\"100\" height=\"10\"></foreignObject></svg></figure>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = global::NetWasm.UI.Template.Svg("<circle cy=\"5\" r=\"1\"></circle>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = global::NetWasm.UI.Template.Svg("<rect class=\"frame\" width=\"100\" height=\"10\"></rect>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = global::NetWasm.UI.Template.Svg("<a href=\"#legend\">legend</a>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<div class=\"note\">html again</div>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<a href=\"#legend\">legend</a>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<figure><svg viewBox=\"0 0 100 10\"><g $ class=\"dots\"></g><!--@--><!--@--><!--@--><foreignObject $ width=\"100\" height=\"10\"></foreignObject></svg></figure>", "figure,g,@,@,@,foreignobject");
+    private static readonly global::NetWasm.UI.Template __nwT1 = global::NetWasm.UI.Template.Svg("<circle cy=\"5\" r=\"1\"></circle>", "circle");
+    private static readonly global::NetWasm.UI.Template __nwT2 = global::NetWasm.UI.Template.Svg("<rect class=\"frame\" width=\"100\" height=\"10\"></rect>", "rect");
+    private static readonly global::NetWasm.UI.Template __nwT3 = global::NetWasm.UI.Template.Svg("<a href=\"#legend\">legend</a>", "a");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<div class=\"note\">html again</div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<a href=\"#legend\">legend</a>", "a");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

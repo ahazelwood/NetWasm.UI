@@ -16,7 +16,7 @@ namespace Site.Demos;
 
 public partial class JsInteropDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-three\"><div $ class=\"three-stage\"></div><p class=\"note\" role=\"status\"><!--$--></p><div class=\"three-controls\"><label>Color <input $ type=\"color\"></label><label>Speed <input $ type=\"range\" min=\"0\" max=\"10\"></label></div></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-three\"><div $ class=\"three-stage\"></div><p class=\"note\" role=\"status\"><!--$--></p><div class=\"three-controls\"><label>Color <input $ type=\"color\"></label><label>Speed <input $ type=\"range\" min=\"0\" max=\"10\"></label></div></div>", "div,div,$,input,input");
 
     private 
 #line 4 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
