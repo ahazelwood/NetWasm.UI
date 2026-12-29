@@ -1722,6 +1722,29 @@ public class SignalListTests : RendererTest
         Assert.Equal(string.Join(",", list), Items(Dom.Html));
     }
 
+    [Theory]
+    [InlineData(0, 1, false)]      // each shifts one row
+    [InlineData(1, 0, false)]
+    [InlineData(0, 999, true)]     // each shifts all of them
+    [InlineData(999, 0, true)]
+    public void Many_moves_are_one_diff_only_when_they_go_far(int from, int to, bool diff)
+    {
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 1_000)]);
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < 901; i++)
+            {
+                list.Move(from, to);
+            }
+        });
+
+        Assert.Equal(diff ? 1_000 : 0, keys() - keysBefore);
+        Assert.Equal(buildsBefore, builds());
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
     [Fact]
     public void Randomized_bulk_changes_to_a_long_list_match_a_plain_list()
     {
