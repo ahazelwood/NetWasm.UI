@@ -16,5 +16,6 @@ public static partial class Program
         app.Mount<CycleGuardDemo>("#cycle-guard");
         app.Mount<KeyedThrowDemo>("#keyed-throw");
         app.Mount<TargetDemo>("#target");
+        app.Mount<TimeDemo>("#time");
     }
 }

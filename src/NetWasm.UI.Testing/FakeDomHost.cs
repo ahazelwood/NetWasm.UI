@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost
 {
     public sealed class FakeNode
     {
@@ -267,6 +267,12 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         Reads++;
         return FakeTextSelection.Text(Document);
     }
+
+    /// <summary>The user's time zone.</summary>
+    public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
+
+    int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) =>
+        (int)Math.Round(TimeZone.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds((long)unixMilliseconds)).TotalMinutes);
 
     // The DOM methods a component's later reads or events depend on; the others are only logged.
     private void ApplyCall(FakeNode? node, string method, string[] args)

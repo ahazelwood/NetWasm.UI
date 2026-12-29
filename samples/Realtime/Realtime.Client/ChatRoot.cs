@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using NetWasm.UI;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Realtime;
@@ -16,23 +14,23 @@ public sealed class ChatRoot : Component
 {
     private readonly Signal<string> name = new("guest");
     private readonly Signal<string> text = new(string.Empty);
-    private readonly Signal<IReadOnlyList<string>> log = new(Array.Empty<string>());
+    private readonly SignalList<string> log = new();
     private RealtimeClient realtime = null!;
 
     protected override Node Build()
     {
         realtime = Inject<RealtimeClient>();
-        Inject<EventChannel<ChatMessage>>().Subscribe(m => Add(m.Name + ": " + m.Text));
-        Inject<EventChannel<Announcement>>().Subscribe(a => Add("[" + a.Text + "]"));
+        Inject<EventChannel<ChatMessage>>().Subscribe(m => log.Add(m.Name + ": " + m.Text));
+        Inject<EventChannel<Announcement>>().Subscribe(a => log.Add("[" + a.Text + "]"));
         // Events sent while the connection was down are not replayed: reload what the page shows instead.
-        Inject<EventChannel<RealtimeReconnected>>().Subscribe(_ => Add("(reconnected)"));
+        Inject<EventChannel<RealtimeReconnected>>().Subscribe(_ => log.Add("(reconnected)"));
 
         return Main(
             H1("Realtime chat"),
             Label("Name ", Input(Id("name"), Spread(Bind(name)))),
             Label("Message ", Input(Id("text"), Spread(Bind(text)))),
             Button(Id("send"), OnClick(Send), "Send"),
-            Pre(Id("log"), Text(() => string.Join("\n", log.Value))));
+            Pre(Id("log"), Text(() => string.Join("\n", log))));
     }
 
     private async void Send()
@@ -40,20 +38,14 @@ public sealed class ChatRoot : Component
         var message = new ChatMessage(name.Value, text.Value);
         text.Value = string.Empty;
         // The server skips this connection, so show the message here.
-        Add(message.Name + ": " + message.Text);
+        log.Add(message.Name + ": " + message.Text);
         try
         {
             await realtime.PublishAsync(message);
         }
         catch (RealtimePublishException e)
         {
-            Add("(not sent: " + e.StatusCode + ")");
+            log.Add("(not sent: " + e.StatusCode + ")");
         }
-    }
-
-    private void Add(string line)
-    {
-        var lines = new List<string>(log.Value) { line };
-        log.Value = lines;
     }
 }

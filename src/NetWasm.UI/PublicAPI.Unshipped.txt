@@ -29,3 +29,8 @@ virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! rout
 static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
+NetWasm.UI.UserTime
+static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Today.get -> System.DateTime
