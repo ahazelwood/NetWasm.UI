@@ -8,6 +8,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates take more of C#: `@foreach (var (key, value) in pairs)`, an index through `?` or `!`
+  (`@items?[0].Name`, which used to print the rest as text), and the variables of a condition in its
+  block, `@if (Selected is { } item) { <b>@item.Name</b> }`. That block is built again when another
+  item matches. A template that uses none of these compiles to the same code.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`

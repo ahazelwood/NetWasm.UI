@@ -46,6 +46,62 @@ public class NewerCSharpTemplateTests : RendererTest
     }
 
     [Fact]
+    public void A_variable_of_an_if_shows_the_item_that_matches_now()
+    {
+        var view = Mount(("a", 1));
+        Assert.NotNull(Dom.Query("h2"));
+
+        var first = new NewerItem { Name = "first" };
+        view.Selected = first;
+        var block = Dom.Query("h1")!;
+        Assert.Null(Dom.Query("h2"));
+        Assert.Contains("<b>first</b>", block.ToHtml());
+
+        // A change in the same item keeps the block, with what was typed into it.
+        first.Name = "changed";
+        view.Selected = first;
+        Assert.Same(block, Dom.Query("h1"));
+        Assert.Contains("<b>changed</b>", block.ToHtml());
+
+        // Another item has it built again; the old item no longer reaches the page.
+        view.Selected = new NewerItem { Name = "second" };
+        Assert.Contains("<b>second</b>", Assert.Single(Dom.QueryAll("h1")).ToHtml());
+        first.Name = "late";
+        Assert.DoesNotContain("late", Dom.Query("h1")!.ToHtml());
+
+        view.Selected = null;
+        Assert.Null(Dom.Query("h1"));
+        Assert.NotNull(Dom.Query("h2"));
+    }
+
+    [Fact]
+    public void Each_else_can_use_the_variables_of_the_conditions_before_it()
+    {
+        var view = Mount(("a", 1));
+        Assert.Equal("<h3>none</h3>", Dom.Query("h3")!.ToHtml());
+
+        view.Shape = 5;
+        var five = Dom.Query("h5")!;
+        Assert.Equal("<h5>5</h5>", five.ToHtml());
+        view.Shape = 5;   // another object, the same number
+        Assert.Same(five, Dom.Query("h5"));
+        view.Shape = 6;
+        Assert.Equal("<h5>6</h5>", Dom.Query("h5")!.ToHtml());
+
+        view.Shape = 10;
+        Assert.Equal("<h5>10</h5>", Dom.Query("h5")!.ToHtml());
+        view.Selected = new NewerItem { Size = 3 };
+        Assert.Null(Dom.Query("h5"));
+        Assert.Equal("<h4>10 and 3</h4>", Dom.Query("h4")!.ToHtml());
+        view.Selected.Size = 4;
+        Assert.Equal("<h4>10 and 4</h4>", Dom.Query("h4")!.ToHtml());
+
+        view.Shape = "text";
+        Assert.Null(Dom.Query("h4"));
+        Assert.Equal("<h3>text</h3>", Dom.Query("h3")!.ToHtml());
+    }
+
+    [Fact]
     public void A_handler_assigns_through_a_question_mark()
     {
         var view = Mount(("a", 1));

@@ -3893,6 +3893,12 @@ internal sealed class TemplateEmitter
             hasElse |= b.Condition is null;
         }
 
+        if (MatchedVariables(node) is { } matched)
+        {
+            EmitMatch(node, bodies, matched);
+            return;
+        }
+
         if (node.Branches.Count == 1 || (node.Branches.Count == 2 && hasElse))
         {
             sb.Append(H).Append("When(() => ");
@@ -3933,6 +3939,134 @@ internal sealed class TemplateEmitter
         {
             sb.Append(", () => ");
             EmitNode(bodies[i], nodePosition: true);
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// The variables that conditions declare (<c>Selected is { } item</c>, <c>TryGetValue(key, out var found)</c>) and
+    /// blocks use: for each block, those it uses, by the index of the condition. Null when no block uses one, as nearly always.
+    /// </summary>
+    private static List<Dictionary<int, List<Directive>>>? MatchedVariables(TIf node)
+    {
+        List<List<Directive>>? declared = null;
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            if (node.Branches[i].Condition is { } condition && VariablesOf(condition) is { Count: > 0 } found)
+            {
+                declared ??= node.Branches.ConvertAll(static _ => new List<Directive>());
+                declared[i] = found;
+            }
+        }
+
+        if (declared is null)
+        {
+            return null;
+        }
+
+        // C# has the variables of a condition in scope in its block and in every 'else' after it.
+        var any = false;
+        var all = new List<Dictionary<int, List<Directive>>>();
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            var used = new Dictionary<int, List<Directive>>();
+            var code = node.Branches[i].Source;
+            for (var j = i; j >= 0; j--)
+            {
+                if (declared[j].FindAll(v => UsesName(code, v.Code)) is { Count: > 0 } names)
+                {
+                    used[j] = names;
+                    any = true;
+
+                    // The condition is written again for the block, with the variables it uses itself.
+                    code += "\n" + node.Branches[j].Condition!.Code;
+                }
+            }
+
+            all.Add(used);
+        }
+
+        return any ? all : null;
+    }
+
+    // Not those of a lambda or of an arm of a switch expression: they end with it.
+    private static List<Directive> VariablesOf(Directive condition)
+    {
+        var result = new List<Directive>();
+        if (condition.Code.IndexOf("is", System.StringComparison.Ordinal) < 0 && condition.Code.IndexOf("out", System.StringComparison.Ordinal) < 0)
+        {
+            return result;   // most conditions, without a parse
+        }
+
+        foreach (var variable in SyntaxFactory.ParseExpression(condition.Code)
+            .DescendantNodesAndSelf(static n => n is not (AnonymousFunctionExpressionSyntax or SwitchExpressionArmSyntax))
+            .OfType<SingleVariableDesignationSyntax>())
+        {
+            result.Add(new Directive(variable.Identifier.Text, condition.Start + variable.Identifier.SpanStart));
+        }
+
+        return result;
+    }
+
+    // A whole word of the code or text: a variable found where there is none only has the block built again with it.
+    private static bool UsesName(string code, string name)
+    {
+        name = name.TrimStart('@');
+        for (var at = code.IndexOf(name, System.StringComparison.Ordinal); at >= 0; at = code.IndexOf(name, at + 1, System.StringComparison.Ordinal))
+        {
+            if ((at == 0 || !CSharpScanner.IsIdentPart(code[at - 1]))
+                && (at + name.Length == code.Length || !CSharpScanner.IsIdentPart(code[at + name.Length])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // One selector returns which block to show and the values of the variables it uses, and the block is built again when
+    // either changes. The block is a lambda of its own, so the conditions are matched again there to have the variables.
+    private void EmitMatch(TIf node, List<TNode> bodies, List<Dictionary<int, List<Directive>>> matched)
+    {
+        sb.Append(R).Append(node.AnimateExit ? "AnimatedMatch(() => " : "Match(() => ");
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            if (node.Branches[i].Condition is { } condition)
+            {
+                sb.Append('(');
+                User(condition);
+                sb.Append(") ? ");
+            }
+
+            sb.Append("new object?[] { ").Append(i.ToString(CultureInfo.InvariantCulture));
+            foreach (var variable in matched[i].OrderBy(static m => m.Key).SelectMany(static m => m.Value))
+            {
+                sb.Append(", ");
+                User(variable);
+            }
+
+            sb.Append(" }");
+            if (node.Branches[i].Condition is not null)
+            {
+                sb.Append(i == node.Branches.Count - 1 ? " : null" : " : ");
+            }
+        }
+
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            sb.Append(", () => ");
+            var again = matched[i].Keys.OrderBy(static k => k).ToList();
+            foreach (var j in again)
+            {
+                sb.Append(j == again[0] ? string.Empty : " && ").Append(j == i ? "(" : "!(");
+                User(node.Branches[j].Condition!);
+                sb.Append(')');
+            }
+
+            sb.Append(again.Count > 0 ? " ? " : string.Empty);
+            EmitNode(bodies[i], nodePosition: true);
+            sb.Append(again.Count > 0 ? " : throw new global::System.InvalidOperationException(\"The condition of '@if' changed while its block was being built.\")" : string.Empty);
         }
 
         sb.Append(')');

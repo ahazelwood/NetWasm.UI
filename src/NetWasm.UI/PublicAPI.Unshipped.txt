@@ -19,3 +19,5 @@ virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! rout
 static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
+static NetWasm.UI.TemplateRuntime.AnimatedMatch(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.Match(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content

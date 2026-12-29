@@ -677,7 +677,7 @@ internal sealed class TemplateParser
         var node = new TIf { Start = at };
         var branch = new Branch { Start = at, Condition = ParseParenthesized("@if") };
         node.AnimateExit = ParseAnimateExit();
-        ParseBlock(branch.Body, "@if");
+        branch.Source = ParseBranch(branch.Body, "@if");
         node.Branches.Add(branch);
 
         while (true)
@@ -702,16 +702,23 @@ internal sealed class TemplateParser
             {
                 pos += 2;
                 var b = new Branch { Start = elseAt, Condition = ParseParenthesized("else if") };
-                ParseBlock(b.Body, "else if");
+                b.Source = ParseBranch(b.Body, "else if");
                 node.Branches.Add(b);
                 continue;
             }
 
             var last = new Branch { Start = elseAt };
-            ParseBlock(last.Body, "else");
+            last.Source = ParseBranch(last.Body, "else");
             node.Branches.Add(last);
             return node;
         }
+    }
+
+    private string ParseBranch(List<TNode> body, string what)
+    {
+        var start = pos;
+        ParseBlock(body, what);
+        return s.Substring(start, pos - start);
     }
 
     /// <summary>

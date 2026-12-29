@@ -23,7 +23,7 @@ public class NewerCSharpTests
             public Item One { get; } = new();
             public (string Key, int Value)[] Pairs { get; set; } = [("a", 1)];
             public Dictionary<string, Item> Map { get; } = new();
-            public string Text(params ReadOnlySpan<string> parts) => string.Concat(parts);
+            public string Text(params ReadOnlySpan<string> parts) => string.Concat(parts!);
             public void Save() { }
         }
         """;
@@ -36,6 +36,7 @@ public class NewerCSharpTests
         [Reactive]
         public partial class Item { public partial string Name { get; set; } public partial int Size { get; set; } public Item? Next { get; set; } public string[]? Tags { get; set; } }
         public record Circle(double Radius);
+        public record Pair(int Number, string Label);
         public record Square(double Side, string Label);
         public interface IClock { string Now { get; } }
         """;
@@ -103,18 +104,20 @@ public class NewerCSharpTests
     [Theory]
     [InlineData("@foreach (var (key, value) in Pairs) { <li>@key @value</li> }")]
     [InlineData("@foreach (var (key, value) in Pairs) { <li @key=\"key\" title=\"@key\" @onclick=\"@(() => Count = value)\">@value</li> }")]
-    [InlineData("@foreach (var (key, item) in Map) { <li>@key <input @bind=\"item.NameSignal\" /></li> }")]
+    [InlineData("@foreach (var (key, item) in Map.ToArray()) { <li>@key <input @bind=\"item.NameSignal\" /></li> }")]
     [InlineData("@foreach (var (key, _) in Pairs) { <li>@key</li> }")]
     [InlineData("@foreach ((string key, int value) in Pairs) { <li>@key @value</li> }")]
     [InlineData("@foreach ((string key, var value) in Pairs) { @if (value > 1) { <li>@key</li> } }")]
     [InlineData("@foreach (var ((a, b), c) in new[] { ((1, 2), 3) }) { <li>@a @b @c</li> }")]
     [InlineData("@foreach (var (key, value) in Pairs) { <Row Name=\"@key\" @key=\"value\" /> }")]
     [InlineData("@foreach (var größe in Pairs) { <li>@größe.Key</li> }")]
-    [InlineData("@foreach (var (i, item) in Items!.Index()) { <li>@i @item.Name</li> }")]
-    [InlineData("@foreach (var (index, item) in Items!.Select((item, i) => (i, item))) { <li>@index @item.Name</li> }")]
+    [InlineData("@foreach (var (i, item) in Items!.Index().ToArray()) { <li>@i @item.Name</li> }")]
+    [InlineData("@foreach (var (index, item) in Items!.Select((item, i) => (i, item)).ToArray()) { <li>@index @item.Name</li> }")]
     [InlineData("@foreach (var n in (int[])[1, 2, .. Enumerable.Range(3, 2)]) { <li>@n</li> }")]
     [InlineData("@foreach ((string Key, int Value) pair in Pairs) { <li>@pair.Key</li> }")]
     [InlineData("@foreach (Item? item in Items!) { <li>@item?.Name</li> }")]
+    [InlineData("@foreach (var (key, (name, _)) in new[] { (1, (\"a\", 2)) }) { <li>@key @name</li> }")]
+    [InlineData("@foreach (var (radius, label) in new[] { new Pair(1, \"a\") }) { <li>@radius @label</li> }")]
     [InlineData("@foreach (var item in Items ?? []) { <li>@item.Name</li> }")]
     public void A_foreach(string markup) => Works("<ul>" + markup + "</ul>");
 
@@ -183,13 +186,13 @@ public class NewerCSharpTests
                 public string Name { get; set; } = "";
                 public int[]? Numbers { get; set; }
                 public (int X, string Y) Pair { get; set; }
-                protected override Element Render() => Html.P();
+                protected override Node Build() => Html.P();
             }
 
             public sealed class Primary(IClock clock) : Component
             {
                 public string Name { get; set; } = "";
-                protected override Element Render() => Html.P(clock.Now);
+                protected override Node Build() => Html.P(clock.Now);
             }
             """;
         var compilation = CSharpCompilation.Create(
@@ -207,9 +210,10 @@ public class NewerCSharpTests
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var found);
 
         // Warnings in the template count: its author can't change the generated code they'd come from.
-        Assert.Empty(found.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error
+        var problems = found.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error
             || (d.Severity == DiagnosticSeverity.Warning && d.Location.GetMappedLineSpan().Path.EndsWith("Host.nwui", StringComparison.Ordinal)))
-            .Select(d => d.Id + " " + d.GetMessage()));
+            .Select(d => d.Id + " " + d.GetMessage()).ToList();
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
         if (expected is not null)
         {
             var source = string.Concat(output.SyntaxTrees.Single(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal)).ToString().Split('\n')
