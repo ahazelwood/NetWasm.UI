@@ -1,17 +1,19 @@
 namespace NetWasm.UI.Testing;
 
 // A small CSS selector subset: compounds of tag, #id, .class, [attr] and [attr=value] (quoted or not), joined by the
-// descendant combinator (whitespace).
+// descendant combinator (whitespace), and lists of those (commas).
 internal sealed class Selector
 {
-    private readonly List<Compound> parts;
+    // One entry per selector of the list: its compounds, outermost first.
+    private readonly List<List<Compound>> alternatives;
 
-    private Selector(List<Compound> parts) => this.parts = parts;
+    private Selector(List<List<Compound>> alternatives) => this.alternatives = alternatives;
 
     public static Selector Parse(string selector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selector);
         var parts = new List<Compound>();
+        var alternatives = new List<List<Compound>> { parts };
         var pos = 0;
         while (true)
         {
@@ -25,16 +27,47 @@ internal sealed class Selector
                 break;
             }
 
+            if (selector[pos] == ',')
+            {
+                if (parts.Count == 0)
+                {
+                    throw Invalid(selector);
+                }
+
+                parts = new List<Compound>();
+                alternatives.Add(parts);
+                pos++;
+                continue;
+            }
+
             parts.Add(Compound.Parse(selector, ref pos));
         }
 
-        return new Selector(parts);
+        // As in a browser, a list can't have an empty entry ("a, ").
+        return parts.Count == 0 ? throw Invalid(selector) : new Selector(alternatives);
     }
 
     public IReadOnlyList<TestElement> FindAll(FakeDomHost.FakeNode scope, FakeDomHost.FakeNode document) =>
-        scope.Descendants().Where(n => n.Kind == "element" && Matches(n, parts.Count - 1, scope)).Select(n => new TestElement(n, document)).ToArray();
+        scope.Descendants().Where(n => n.Kind == "element" && Matches(n, scope)).Select(n => new TestElement(n, document)).ToArray();
 
-    private bool Matches(FakeDomHost.FakeNode node, int part, FakeDomHost.FakeNode scope)
+    /// <summary>The closest element from <paramref name="node"/> outwards that matches (as the DOM's <c>closest</c>), or null.</summary>
+    public FakeDomHost.FakeNode? Closest(FakeDomHost.FakeNode? node)
+    {
+        for (var n = node; n is not null; n = n.Parent)
+        {
+            if (n.Kind == "element" && Matches(n, null))
+            {
+                return n;
+            }
+        }
+
+        return null;
+    }
+
+    private bool Matches(FakeDomHost.FakeNode node, FakeDomHost.FakeNode? scope) =>
+        alternatives.Exists(parts => Matches(node, parts, parts.Count - 1, scope));
+
+    private static bool Matches(FakeDomHost.FakeNode node, List<Compound> parts, int part, FakeDomHost.FakeNode? scope)
     {
         if (!parts[part].Matches(node))
         {
@@ -48,7 +81,7 @@ internal sealed class Selector
 
         for (var a = node.Parent; a is not null && a != scope; a = a.Parent)
         {
-            if (a.Kind == "element" && Matches(a, part - 1, scope))
+            if (a.Kind == "element" && Matches(a, parts, part - 1, scope))
             {
                 return true;
             }
@@ -67,7 +100,7 @@ internal sealed class Selector
         {
             var c = new Compound();
             var start = pos;
-            while (pos < s.Length && !char.IsWhiteSpace(s[pos]))
+            while (pos < s.Length && s[pos] != ',' && !char.IsWhiteSpace(s[pos]))
             {
                 switch (s[pos])
                 {
@@ -165,8 +198,8 @@ internal sealed class Selector
 
             return pos > start ? s[start..pos] : throw Invalid(s);
         }
-
-        private static FormatException Invalid(string s) =>
-            new($"Unsupported selector '{s}'. Use tag, #id, .class, [attr] or [attr=value], optionally separated by spaces.");
     }
+
+    private static FormatException Invalid(string s) =>
+        new($"Unsupported selector '{s}'. Use tag, #id, .class, [attr] or [attr=value], optionally separated by spaces, or a list of those separated by commas.");
 }

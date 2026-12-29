@@ -1,0 +1,33 @@
+@* A page that is not one plain list: cards with bound controls, conditions, links and attributes. *@
+<section class="form">
+    <h1>Orders of @Request.User</h1>
+    <form>
+        @foreach (var card in cards) {
+            <fieldset class="card" data-id="@card.Id" aria-label="@card.Label">
+                <legend><a href="@($"/orders/{card.Id}")">@card.Label</a></legend>
+                <label>Note <input type="text" name="note" @bind="card.Note" /></label>
+                <label><input type="checkbox" name="paid" @bind="card.Paid" /> Paid</label>
+                <select name="state" @bind="card.State">
+                    <option value="new">New</option>
+                    <option value="sent">Sent</option>
+                    <option value="done">Done</option>
+                </select>
+                <textarea name="address" @bind="card.Address"></textarea>
+                @if (card.Late) {
+                    <p class="late" role="alert">Late: <strong>@card.Score</strong> days &amp; counting</p>
+                } else {
+                    <p class="on-time">On time</p>
+                }
+            </fieldset>
+        }
+    </form>
+    <p class="done" data-user="@Request.User">@cards.Length orders</p>
+</section>
+
+@inject BenchRequest Request
+
+@code {
+    private Card[] cards = null!;
+
+    partial void OnInit() => cards = Card.For(Request.User);
+}
