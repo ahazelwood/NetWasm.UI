@@ -269,6 +269,9 @@ void OnPaste(DomEvent e)
   `ChangedTouches`.
 - `TargetScroll` is the scroll position of the event's target, as a `ScrollPosition`.
 - `Code` is the physical key (`KeyA` on any layout), next to `Key`, the character it types.
+- `CapsLock` tells whether Caps Lock is on; see [Show that Caps Lock is on](#show-that-caps-lock-is-on).
+- `TargetMatches(selector)` and `TargetAttribute(name, selector)` tell what the event hit; see
+  [Ask what was hit](#ask-what-was-hit).
 - `IsTrusted` is `false` for an event that page script dispatched.
 
 These are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
@@ -329,6 +332,46 @@ void OnScroll(DomEvent e)
 target. For `scroll` events they are the same element, but a `wheel` or `click` that bubbles up from
 a child has the child as its target, so use `ListenerFlags.ScrollPosition` there. For an event on
 the document or window, both give the page's position.
+
+#### Ask what was hit
+
+`e.IsTarget(element)` compares the target with one element you have. To ask about any element, also
+one in a template that no code refers to, use a CSS selector:
+
+```csharp
+card = Div(On("pointerdown", e =>
+{
+    if (e.TargetMatches("button, a, input, [data-no-drag]", within: card)) return;   // not a drag
+    StartDrag(e);
+}), …);
+
+Table(OnClick(e =>
+{
+    if (e.TargetAttribute("data-row", "tr") is { } row) Open(row);   // one listener for all rows
+}), …);
+```
+
+- `TargetMatches` is `true` when the target or an ancestor of it matches. With `within`, only an
+  element inside that one counts, not the element itself.
+- `TargetAttribute` reads an attribute of the target or, with a selector, of the closest element
+  from the target outwards that matches it. It is `null` when there is no such element or attribute.
+- Write selectors in your code, never from user input. An invalid one throws.
+- The target of an event from inside another component's shadow root is that component's element.
+- In tests, `TestRenderer.Dispatch` answers them for the element it dispatches at.
+
+#### Show that Caps Lock is on
+
+```csharp
+Input(Type("password"),
+    On("keydown", e => capsLock.Value = e.CapsLock),
+    On("keyup", e => capsLock.Value = e.CapsLock),
+    On("blur", _ => capsLock.Value = false))
+```
+
+- Listen to both key events. Platforms differ on which of them has the new state when the user
+  presses Caps Lock itself, and on some the hint is right only from the next key.
+- Mouse and pointer events have it too. Before the first such event no browser tells the state, so
+  show nothing until then, and clear the hint on `blur`.
 
 #### Things to keep in mind
 
