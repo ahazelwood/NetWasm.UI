@@ -504,7 +504,7 @@ internal sealed class TemplateEmitter
         if (key is not null)
         {
             sb.Append(", ").Append(typed ? "(" + node.Type + " " + node.Variable + ")" : node.Variable).Append(" => ");
-            User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4));
+            WithParts(node, value: true, () => User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4)));
         }
 
         sb.Append(", __nwT").Append(index.ToString(CultureInfo.InvariantCulture))
@@ -515,11 +515,15 @@ internal sealed class TemplateEmitter
         }
         else
         {
-            sb.Append(head).Append(") => __nwRow.Instance");
-            foreach (var call in calls)
+            sb.Append(head).Append(") => ");
+            WithParts(node, value: false, () =>
             {
-                call();
-            }
+                sb.Append("__nwRow.Instance");
+                foreach (var call in calls)
+                {
+                    call();
+                }
+            });
         }
 
         sb.Append(", ");
@@ -530,6 +534,7 @@ internal sealed class TemplateEmitter
         else
         {
             sb.Append(head).Append(") => { ");
+            TakeApart(node);
             foreach (var bind in row.Bind)
             {
                 bind();
@@ -541,7 +546,9 @@ internal sealed class TemplateEmitter
         if (row.Events.Count > 0)
         {
             sb.Append(", ").Append(head)
-                .Append(typed ? ", int __nwSlot, global::NetWasm.UI.DomEvent __nwEvent) => { switch (__nwSlot) { " : ", __nwSlot, __nwEvent) => { switch (__nwSlot) { ");
+                .Append(typed ? ", int __nwSlot, global::NetWasm.UI.DomEvent __nwEvent) => { " : ", __nwSlot, __nwEvent) => { ");
+            TakeApart(node);
+            sb.Append("switch (__nwSlot) { ");
             foreach (var handler in row.Events)
             {
                 handler();
@@ -551,6 +558,33 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append(')');
+    }
+
+    // The body of a lambda that takes one item: 'body' itself or, in a loop that takes its items apart, a block that does
+    // that first, and returns the value of 'body' if it has one.
+    private void WithParts(TForeach node, bool value, System.Action body)
+    {
+        if (node.Parts is null)
+        {
+            body();
+            return;
+        }
+
+        sb.Append("{ ");
+        TakeApart(node);
+        sb.Append(value ? "return " : string.Empty);
+        body();
+        sb.Append("; }");
+    }
+
+    // 'var (key, value) = item;' as a statement, so C#'s rules for it apply: Deconstruct methods, conversions, '_'.
+    private void TakeApart(TForeach node)
+    {
+        if (node.Parts is { } parts)
+        {
+            User(parts);
+            sb.Append(" = ").Append(node.Variable).Append("; ");
+        }
     }
 
     // In a row, a bound attribute that is plain text (not value, not a boolean attribute) is written by the
@@ -4046,18 +4080,21 @@ internal sealed class TemplateEmitter
         if (key is not null)
         {
             sb.Append(", ").Append(param).Append(" => ");
-            User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4));
+            WithParts(node, value: true, () => User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4)));
         }
 
         sb.Append(", ").Append(param).Append(" => ");
-        if (body is TElement component)
+        WithParts(node, value: true, () =>
         {
-            EmitComponent(component, nodePosition: true, skip: key);
-        }
-        else
-        {
-            EmitNode(body, nodePosition: true);
-        }
+            if (body is TElement component)
+            {
+                EmitComponent(component, nodePosition: true, skip: key);
+            }
+            else
+            {
+                EmitNode(body, nodePosition: true);
+            }
+        });
 
         sb.Append(')');
     }

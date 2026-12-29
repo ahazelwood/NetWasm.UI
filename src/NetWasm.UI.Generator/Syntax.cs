@@ -369,6 +369,12 @@ internal sealed class TForeach : TNode
 {
     public string? Type { get; set; }
     public string Variable { get; set; } = string.Empty;
+
+    /// <summary>
+    /// <c>var (key, value)</c> or <c>(string key, int value)</c> of a loop that takes its items apart; null otherwise.
+    /// <see cref="Variable"/> is a name of the generated code then.
+    /// </summary>
+    public Directive? Parts { get; set; }
     public Directive Collection { get; set; } = null!;
     public List<TNode> Body { get; } = new();
 
