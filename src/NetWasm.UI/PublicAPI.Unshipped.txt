@@ -1,4 +1,8 @@
 #nullable enable
+NetWasm.UI.DomEvent.CapsLock.get -> bool
+NetWasm.UI.DomEvent.CapsLock.init -> void
+NetWasm.UI.DomEvent.TargetAttribute(string! name, string? selector = null) -> string?
+NetWasm.UI.DomEvent.TargetMatches(string! selector, NetWasm.UI.Element? within = null) -> bool
 NetWasm.UI.MirrorsPropertiesAttribute
 NetWasm.UI.MirrorsPropertiesAttribute.MirrorsPropertiesAttribute() -> void
 NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
