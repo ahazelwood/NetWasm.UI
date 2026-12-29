@@ -39,13 +39,23 @@ public sealed class TestRenderer : IDisposable
     public static TestRenderer Render(Component root, Services? services = null) => Mount(root, services, hydrate: false, null);
 
     /// <summary>
+    /// <see cref="Render"/> for a user in <paramref name="timeZone"/>, so that <c>UserTime</c> gives
+    /// their time from the first render on.
+    /// </summary>
+    public static TestRenderer RenderIn(TimeZoneInfo timeZone, Component root, Services? services = null)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        return Mount(root, services, hydrate: false, null, timeZone);
+    }
+
+    /// <summary>
     /// Mounts <paramref name="root"/> as the browser does after a server render that wrote <paramref name="state"/>
     /// (<c>ServerRenderResult.State</c>): keyed resources and queries start from the values the server sent. Previous
     /// state is discarded, and the window to take values closes when the mount ends, as on a page.
     /// </summary>
     public static TestRenderer Hydrate(Component root, string? state, Services? services = null) => Mount(root, services, hydrate: true, state);
 
-    private static TestRenderer Mount(Component root, Services? services, bool hydrate, string? state)
+    private static TestRenderer Mount(Component root, Services? services, bool hydrate, string? state, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (!Gate.Wait(GateTimeout))
@@ -58,6 +68,7 @@ public sealed class TestRenderer : IDisposable
         try
         {
             ResetGlobals();
+            renderer.dom.TimeZone = timeZone ?? TimeZoneInfo.Utc;
             Timers.Schedule = renderer.clock.Schedule;
             Renderer.Initialize(renderer.dom);
             if (hydrate)
@@ -95,6 +106,17 @@ public sealed class TestRenderer : IDisposable
     {
         get => dom.ViewportRect;
         set => dom.ViewportRect = value;
+    }
+
+    /// <summary>The user's time zone, which <c>UserTime</c> converts to. Defaults to UTC. Setting it renders nothing again.</summary>
+    public TimeZoneInfo TimeZone
+    {
+        get => dom.TimeZone;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            dom.TimeZone = value;
+        }
     }
 
     /// <summary>The first element matching <paramref name="selector"/>; throws when there is none.</summary>
@@ -142,7 +164,8 @@ public sealed class TestRenderer : IDisposable
     /// Dispatches <paramref name="e"/> at <paramref name="element"/>. It goes through capture listeners from the
     /// document down, then bubbles up to the element's ancestors and to document and window listeners, stopping
     /// where a listener has <c>:stopPropagation</c>. <c>TargetId</c> and, for listeners registered with
-    /// <c>within</c>, <c>Inside</c> are filled in.
+    /// <c>within</c>, <c>Inside</c> are filled in, and <c>TargetMatches</c> and <c>TargetAttribute</c> answer for
+    /// <paramref name="element"/>, with the selectors <see cref="Find"/> takes.
     /// </summary>
     public void Dispatch(TestElement element, DomEvent e)
     {
@@ -163,7 +186,7 @@ public sealed class TestRenderer : IDisposable
                 path.Add(n);
             }
 
-            var targeted = e with { TargetId = target.Id };
+            var targeted = e with { TargetId = target.Id, GivenTarget = new FakeTarget(dom, target) };
             for (var i = path.Count - 1; i >= 0; i--)
             {
                 if (Deliver(path[i], targeted, capture: true))
@@ -367,7 +390,7 @@ public sealed class TestRenderer : IDisposable
         // Not GetRect: the host counts the app's reads, and this one is the test's.
         dom.Rects.TryGetValue(node.Id, out var rect);
         var at = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height);
-        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at };
+        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at, GivenTarget = new FakeTarget(dom, node) };
         // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
         // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
         // checked above, so the parents lead to the document.

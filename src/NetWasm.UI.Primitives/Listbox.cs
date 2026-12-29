@@ -166,7 +166,7 @@ internal sealed class Listbox
 
     public void Unregister(ListboxItem item)
     {
-        items.Remove(item);
+        DomOrder.Remove(items, item);
         if (Highlighted.Peek() == item)
         {
             Highlighted.Value = null;

@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost
 {
     public sealed class FakeNode
     {
@@ -215,6 +215,18 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     int IPointerHost.PointerId() => LivePointerId;
 
+    /// <summary>Whether Caps Lock is on for the event being dispatched (ICapsLockHost).</summary>
+    public bool LiveCapsLock { get; set; }
+
+    bool ICapsLockHost.CapsLock() => LiveCapsLock;
+
+    /// <summary>The target of the event being dispatched (ITargetHost); null for the document or window.</summary>
+    public FakeNode? LiveTarget { get; set; }
+
+    bool ITargetHost.TargetMatches(string selector, int withinId) => new FakeTarget(this, LiveTarget).TargetMatches(selector, withinId);
+
+    string? ITargetHost.TargetAttribute(string name, string? selector) => new FakeTarget(this, LiveTarget).TargetAttribute(name, selector);
+
     /// <summary>The captured pointers: pointer id → the element that has it (Element.SetPointerCapture).</summary>
     public Dictionary<int, FakeNode> PointerCaptures { get; } = new();
 
@@ -255,6 +267,12 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         Reads++;
         return FakeTextSelection.Text(Document);
     }
+
+    /// <summary>The user's time zone.</summary>
+    public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
+
+    int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) =>
+        (int)Math.Round(TimeZone.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds((long)unixMilliseconds)).TotalMinutes);
 
     // The DOM methods a component's later reads or events depend on; the others are only logged.
     private void ApplyCall(FakeNode? node, string method, string[] args)
