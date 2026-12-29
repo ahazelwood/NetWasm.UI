@@ -318,7 +318,7 @@ internal static class ReactiveBinds
     }
 
     // Every @bind and @bind-Prop with the name its expression ends in, and the names of the template's variables: of loops,
-    // slot arguments and 'case' patterns. A pattern variable of an '@if' condition isn't in scope in its block.
+    // slot arguments, 'case' patterns and '@if' conditions.
     private static void Collect(IEnumerable<TNode> nodes, List<(TAttribute Attribute, ExpressionSyntax Bound, string Name, bool Component)> binds, HashSet<string> locals)
     {
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see TemplateEmitter.EmitNode
@@ -346,6 +346,14 @@ internal static class ReactiveBinds
                 case TIf branches:
                     foreach (var branch in branches.Branches)
                     {
+                        if (branch.Condition is { } condition)
+                        {
+                            foreach (var variable in TemplateEmitter.VariablesOf(condition))
+                            {
+                                locals.Add(variable.Code.TrimStart('@'));
+                            }
+                        }
+
                         Collect(branch.Body, binds, locals);
                     }
 
@@ -363,6 +371,10 @@ internal static class ReactiveBinds
                     }
 
                     break;
+                case TForeach { Parts: { } parts } loop:
+                    AddParts(parts.Code, locals);
+                    Collect(loop.Body, binds, locals);
+                    break;
                 case TForeach loop:
                     locals.Add(loop.Variable.TrimStart('@'));   // '@Draft' declares 'Draft'
                     Collect(loop.Body, binds, locals);
@@ -370,6 +382,22 @@ internal static class ReactiveBinds
                 case TRender { Fallback: { } fallback }:
                     Collect(fallback, binds, locals);
                     break;
+            }
+        }
+    }
+
+    // The variables of a loop that takes its items apart: 'var (key, value)', '(string key, int value)', 'Item? item'.
+    private static void AddParts(string parts, HashSet<string> locals)
+    {
+        foreach (var node in SyntaxFactory.ParseStatement(parts + " = x;").DescendantNodes())
+        {
+            if (node is SingleVariableDesignationSyntax part)
+            {
+                locals.Add(part.Identifier.ValueText);
+            }
+            else if (node is VariableDeclaratorSyntax whole)
+            {
+                locals.Add(whole.Identifier.ValueText);
             }
         }
     }

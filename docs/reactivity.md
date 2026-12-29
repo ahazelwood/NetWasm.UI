@@ -346,8 +346,9 @@ alone. Adding or removing a key updates the list. `ReplaceAll` does both in one 
 - The same goes for a key read under a check of another key. `@if (S.ContainsKey("user")) { @S["name"] }`
   can throw when a `ReplaceAll` or `Clear` removes both keys, since the indexer can read `"name"`
   before the `@if` hides its block. Read it with `TryGetValue` in the block:
-  `@if (S.ContainsKey("user")) { @(S.TryGetValue("name", out var name) ? name : "") }`. A variable
-  declared in the `@if` condition isn't in scope in its block.
+  `@if (S.ContainsKey("user")) { @(S.TryGetValue("name", out var name) ? name : "") }`. Or
+  read it in the condition, whose variables the block can use:
+  `@if (S.TryGetValue("name", out var name)) { @name }`.
 - The rows follow the dictionary's order, which .NET doesn't define once a key has been removed.
   `ReplaceAll` doesn't take the order of the entries it's given either: keys already there stay in
   place and new ones are added, so replacing `c, a` with `a, b, c` gives `c, a, b`. For a fixed
