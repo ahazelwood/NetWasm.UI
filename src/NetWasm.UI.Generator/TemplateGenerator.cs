@@ -376,17 +376,57 @@ internal static class TemplateCompiler
     /// </remarks>
     public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes, textSlots, lazyTypes);
-        if (probe.Source is null)
+        var probe = new TypeProbe(new TemplateInput(
+            path, text, rootNamespace, projectDir, modelBinding, reactiveProps ?? string.Empty, injectedConstructors ?? string.Empty, genericComponents ?? string.Empty,
+            componentEvents ?? string.Empty, componentProps ?? string.Empty, templateBlocks, elementAttributes, textSlots, lazyTypes));
+        return EmitWithTypes(ReadTypes(System.Collections.Immutable.ImmutableArray.Create(probe), compilation, components, ct)[0]);
+    }
+
+    /// <summary>The second pass of <see cref="CompileWithTypes"/>, for a template with what <see cref="ReadTypes"/> found.</summary>
+    public static CompiledTemplate EmitWithTypes((TypeProbe Probe, BindSettings? Types) read) =>
+        read.Types is null ? read.Probe.Compiled : CompileInput(read.Probe.Input, read.Types);
+
+    public static CompiledTemplate CompileInput(TemplateInput t, BindSettings? binding) => Compile(
+        t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events, binding, t.Props, t.Blocks, t.ElementAttributes, t.TextSlots, t.LazyTypes);
+
+    /// <summary>
+    /// Reads the types the first pass of each template asked for; null for a template whose first pass found an error,
+    /// which is reported as the final pass would. One compilation serves all the templates: C# binds the project's
+    /// declarations again for each new one, which costs far more than reading a template's few types.
+    /// </summary>
+    public static List<(TypeProbe Probe, BindSettings? Types)> ReadTypes(System.Collections.Immutable.ImmutableArray<TypeProbe> probes, Compilation compilation, TemplateComponents? components, System.Threading.CancellationToken ct)
+    {
+        var result = new List<(TypeProbe Probe, BindSettings? Types)>(probes.Length);
+        var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
+
+        // A template's first pass declares its class in full, so the declaration for the other templates is left out.
+        var paths = new HashSet<string>(System.StringComparer.Ordinal);
+        var trees = new List<SyntaxTree>();
+        foreach (var probe in probes)
         {
-            // A template error: report it as the final pass would.
-            return probe;
+            if (probe.Tree(options, ct) is { } tree)
+            {
+                paths.Add(probe.Input.Path);
+                trees.Add(tree);
+            }
         }
 
-        var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
-        var tree = CSharpSyntaxTree.ParseText(probe.Source, options, cancellationToken: ct);
-        var withTemplates = components is null ? compilation : compilation.AddSyntaxTrees(components.TreesExcept(path, options, ct));
-        var model = withTemplates.AddSyntaxTrees(tree).GetSemanticModel(tree);
+        if (trees.Count > 0)
+        {
+            compilation = compilation.AddSyntaxTrees(components is null ? trees : components.TreesExcept(paths, options, ct).Concat(trees));
+        }
+
+        foreach (var probe in probes)
+        {
+            result.Add((probe, probe.Tree(options, ct) is { } tree ? TypesIn(tree, compilation, probe.Input.ModelBinding, ct) : null));
+        }
+
+        return result;
+    }
+
+    private static BindSettings TypesIn(SyntaxTree tree, Compilation compilation, bool modelBinding, System.Threading.CancellationToken ct)
+    {
+        var model = compilation.GetSemanticModel(tree);
         var assigned = new HashSet<int>();
         var literals = new Dictionary<int, LiteralType>();
         var signals = new HashSet<int>();
@@ -438,7 +478,7 @@ internal static class TemplateCompiler
             }
         }
 
-        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals, signals), componentProps, templateBlocks, elementAttributes, textSlots, lazyTypes);
+        return new BindSettings(modelBinding, false, assigned, literals, signals);
     }
 
     /// <summary>
@@ -949,8 +989,8 @@ internal static class TemplateCompiler
     /// <summary>The tracking name of the step that joins the names of the project's properties that may be <c>[Reactive]</c>.</summary>
     public const string ReactiveNamesStep = "ReactiveNames";
 
-    /// <summary>The tracking name of the step that compiles the templates that need types, again on each C# edit.</summary>
-    public const string TypedTemplatesStep = "TypedTemplates";
+    /// <summary>The tracking name of the step that reads the types templates need, again on each C# edit.</summary>
+    public const string BindTypesStep = "BindTypes";
 
     /// <summary>
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for one class of this project, found by its declaration: those
@@ -1880,14 +1920,13 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // Most templates compile from their text alone, and stay cached while C# code changes.
         var templates = inputs
             .Where(static t => !t.NeedsTypes)
-            .Select(static (t, _) => TemplateCompiler.Compile(
-                t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
-                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes, t.TextSlots, t.LazyTypes));
+            .Select(static (t, _) => TemplateCompiler.CompileInput(t, t.ModelBinding ? new BindSettings(true, false, null) : null));
 
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
-        // property's type (see TemplateCompiler.CompileWithTypes); these compile again when C# code changes. Without it, only
-        // a template that may bind a [Reactive] property by name does.
+        // property's type (see TemplateCompiler.CompileWithTypes). Without it, only a template that may bind a [Reactive]
+        // property by name does. Their types are read again when C# code changes, for all of them at once, and a template
+        // is emitted again only when its types changed.
         // The components written as templates, declared for that pass: the compilation doesn't hold their classes. While
         // no template needs types, no template is parsed for this.
         var typesNeeded = inputs.Select(static (t, _) => t.NeedsTypes).Collect().Select(static (all, _) => all.Contains(true));
@@ -1903,13 +1942,13 @@ public sealed class TemplateGenerator : IIncrementalGenerator
 
         var typedTemplates = inputs
             .Where(static t => t.NeedsTypes)
+            .Select(static (t, _) => new TypeProbe(t))
+            .Collect()
             .Combine(context.CompilationProvider)
             .Combine(components)
-            .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
-                pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
-                pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots, pair.Left.Left.LazyTypes))
-            .WithTrackingName(TemplateCompiler.TypedTemplatesStep);
+            .SelectMany(static (pair, ct) => TemplateCompiler.ReadTypes(pair.Left.Left, pair.Left.Right, pair.Right, ct))
+            .WithTrackingName(TemplateCompiler.BindTypesStep)
+            .Select(static (read, _) => TemplateCompiler.EmitWithTypes(read));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -1992,6 +2031,50 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
     public override bool Equals(object? obj) => Equals(obj as LibraryReferences);
 
     public override int GetHashCode() => references.Length;
+}
+
+/// <summary>
+/// The first pass of a template that needs types: its source with each bound expression marked, for
+/// <see cref="TemplateCompiler.ReadTypes"/>.
+/// It comes from the template's input alone, which it is compared by, so it is kept, parsed, while C# code changes.
+/// </summary>
+internal sealed class TypeProbe : System.IEquatable<TypeProbe>
+{
+    // The parsed source and the options it was parsed with, replaced as one reference.
+    private System.Tuple<CSharpParseOptions, SyntaxTree>? parsed;
+
+    public TypeProbe(TemplateInput input)
+    {
+        Input = input;
+        Compiled = TemplateCompiler.CompileInput(input, new BindSettings(input.ModelBinding, true, null));
+    }
+
+    public TemplateInput Input { get; }
+
+    public CompiledTemplate Compiled { get; }
+
+    /// <summary>The source as a syntax tree; null for a template with an error.</summary>
+    public SyntaxTree? Tree(CSharpParseOptions options, System.Threading.CancellationToken ct)
+    {
+        if (Compiled.Source is null)
+        {
+            return null;
+        }
+
+        var cache = parsed;
+        if (cache is null || !ReferenceEquals(cache.Item1, options))
+        {
+            parsed = cache = System.Tuple.Create(options, CSharpSyntaxTree.ParseText(Compiled.Source, options, cancellationToken: ct));
+        }
+
+        return cache.Item2;
+    }
+
+    public bool Equals(TypeProbe? other) => other is not null && Input.Equals(other.Input);
+
+    public override bool Equals(object? obj) => Equals(obj as TypeProbe);
+
+    public override int GetHashCode() => Input.GetHashCode();
 }
 
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
@@ -2080,8 +2163,8 @@ internal sealed class TemplateComponents : System.IEquatable<TemplateComponents>
     public TemplateComponents(System.Collections.Immutable.ImmutableArray<(string Path, string? Stub)> all) =>
         stubs = all.OrderBy(s => s.Path, System.StringComparer.Ordinal).ToArray();
 
-    /// <summary>The declarations of every template but the one at <paramref name="path"/>, which declares its own class.</summary>
-    public IEnumerable<SyntaxTree> TreesExcept(string path, CSharpParseOptions options, System.Threading.CancellationToken ct)
+    /// <summary>The declarations of every template but those at <paramref name="paths"/>, which declare their own classes.</summary>
+    public IEnumerable<SyntaxTree> TreesExcept(HashSet<string> paths, CSharpParseOptions options, System.Threading.CancellationToken ct)
     {
         var cache = parsed;
         if (cache is null || !ReferenceEquals(cache.Item1, options))
@@ -2097,7 +2180,7 @@ internal sealed class TemplateComponents : System.IEquatable<TemplateComponents>
 
         for (var i = 0; i < stubs.Length; i++)
         {
-            if (cache.Item2[i] is { } tree && stubs[i].Path != path)
+            if (cache.Item2[i] is { } tree && !paths.Contains(stubs[i].Path))
             {
                 yield return tree;
             }

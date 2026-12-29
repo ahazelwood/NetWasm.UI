@@ -108,6 +108,20 @@ public class ReactiveBindTests
         Assert.Contains("Value=DraftSignal", r.Source);
     }
 
+    // Both templates need types, so each one's first pass is what the other sees of it.
+    [Fact]
+    public void Two_templates_that_need_types_see_each_other()
+    {
+        var r = Compile(
+            "<div><Entry @bind-Value=\"Draft\" /><input @bind=\"One.Name\" /></div>" + Code,
+            component: "<input @bind=\"Of.Name\" />\n@code { public Signal<string> Value { get; set; } = new(\"\"); public Item Of { get; } = new(); }");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Value=DraftSignal", r.Source);
+        Assert.Contains("(One.NameSignal)", r.Source);
+    }
+
     [Theory]
     [InlineData("<input @bind=\"Own\" />", "(Own)")]
     [InlineData("<input @bind=\"DraftSignal\" />", "(DraftSignal)")]
@@ -247,15 +261,44 @@ public class ReactiveBindTests
             + Code.Replace("public Item One", "private Signal<string> raw = new(\"\"); public partial string Split { get; set; } public Item One"), null, names));
 
     // A template that binds its own signal compiles from its text, also while another class has a [Reactive] property of
-    // that name: with types, every such template would compile again on each C# edit.
+    // that name. One that needs types has them read on each C# edit, and is emitted again only when they changed.
     [Theory]
-    [InlineData("Name", false)]
-    [InlineData("One.Name", true)]
-    public void Editing_other_CSharp_does_not_compile_a_template_that_binds_its_own_signal(string bound, bool compiledAgain)
+    [InlineData("Name")]
+    [InlineData("One.Name", IncrementalStepRunReason.Unchanged)]
+    public void Editing_other_CSharp_emits_no_template_again(string bound, params IncrementalStepRunReason[] typesRead)
+    {
+        var (driver, compilation) = Incremental(bound);
+        var other = compilation.SyntaxTrees[1];
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("class Other { int b; }", (CSharpParseOptions)other.Options)));
+
+        var result = driver.GetRunResult().Results[0];
+        var read = result.TrackedSteps.TryGetValue(TemplateCompiler.BindTypesStep, out var steps) ? steps.SelectMany(s => s.Outputs).Select(o => o.Reason) : [];
+        Assert.Equal(typesRead, read);
+    }
+
+    [Fact]
+    public void A_property_that_stops_being_reactive_is_bound_as_it_is()
+    {
+        var (driver, compilation) = Incremental("One.Name");
+        Assert.Contains("One.NameSignal", driver.GetRunResult().GeneratedTrees[0].ToString());
+
+        // 'Marked' still has a [Reactive] Name, so the template still needs types: they are what changed.
+        var types = compilation.SyntaxTrees[0];
+        const string Name = "public partial string Name { get; set; }";
+        var at = Types.IndexOf(Name, StringComparison.Ordinal);   // the first one: Item's
+        var plain = Types.Remove(at, Name.Length).Insert(at, "public Signal<string> Name { get; } = new(\"\");");
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(types, CSharpSyntaxTree.ParseText(plain, (CSharpParseOptions)types.Options)));
+
+        Assert.DoesNotContain("One.NameSignal", driver.GetRunResult().GeneratedTrees[0].ToString());
+    }
+
+    private static (GeneratorDriver Driver, CSharpCompilation Compilation) Incremental(string bound)
     {
         var parse = new CSharpParseOptions(LanguageVersion.Preview);
-        var other = CSharpSyntaxTree.ParseText("class Other { int a; }", parse);
-        var compilation = CSharpCompilation.Create("T", new[] { CSharpSyntaxTree.ParseText(Types, parse), other }, References(),
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(Types, parse), CSharpSyntaxTree.ParseText("class Other { int a; }", parse) },
+            References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var template = "<div><input @bind=\"" + bound + "\" /></div>\n@code { public Signal<string> Name { get; } = new(\"\"); public Item One { get; } = new(); }";
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
@@ -264,12 +307,7 @@ public class ReactiveBindTests
             parse,
             new Options(new Dictionary<string, string> { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\" }),
             new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
-        driver = driver.RunGenerators(compilation);
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("class Other { int b; }", parse)));
-
-        var ran = driver.GetRunResult().Results[0].TrackedSteps.TryGetValue(TemplateCompiler.TypedTemplatesStep, out var steps)
-            && steps.Any(s => s.Outputs.Any(o => o.Reason != IncrementalStepRunReason.Cached));
-        Assert.Equal(compiledAgain, ran);
+        return (driver.RunGenerators(compilation), compilation);
     }
 
     private sealed record Result(string Source, IReadOnlyList<Diagnostic> Template, IReadOnlyList<Diagnostic> CSharp);

@@ -4508,9 +4508,10 @@ internal static class Entities
 /// How <c>@bind</c> compiles: off (as before model binding), or on, in one of the generator's two passes. The first
 /// pass (<see cref="Probe"/>) only marks the bound expressions so their types can be read; the second knows from
 /// <see cref="Assigned"/> which of them are plain values to read and assign through a <c>Model&lt;T&gt;</c>. Off, the two
-/// passes run only for a template that may bind a <c>[Reactive]</c> property (see <see cref="ReactiveBinds"/>).
+/// passes run only for a template that may bind a <c>[Reactive]</c> property (see <see cref="ReactiveBinds"/>). Compared by
+/// value, so a template whose types didn't change isn't emitted again.
 /// </summary>
-internal sealed class BindSettings
+internal sealed class BindSettings : System.IEquatable<BindSettings>
 {
     /// <summary>Model binding off: <c>@bind</c> emits what it did before model binding.</summary>
     public static readonly BindSettings Off = new(false, false, null);
@@ -4553,4 +4554,18 @@ internal sealed class BindSettings
 
     /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds a plain assignable value.</summary>
     public bool Assigns(int start) => Assigned is not null && Assigned.Contains(start);
+
+    public bool Equals(BindSettings? other) =>
+        other is not null && ModelBinding == other.ModelBinding && Probe == other.Probe
+        && Same(Assigned, other.Assigned) && Same(Signals, other.Signals) && Same(Literals, other.Literals);
+
+    public override bool Equals(object? obj) => Equals(obj as BindSettings);
+
+    public override int GetHashCode() => ((Assigned?.Count ?? 0) * 397) ^ (Signals?.Count ?? 0);
+
+    private static bool Same(ICollection<int>? a, ICollection<int>? b) =>
+        (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(start => b!.Contains(start)));
+
+    private static bool Same(IReadOnlyDictionary<int, LiteralType>? a, IReadOnlyDictionary<int, LiteralType>? b) =>
+        (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(literal => b!.TryGetValue(literal.Key, out var type) && literal.Value.Equals(type)));
 }
