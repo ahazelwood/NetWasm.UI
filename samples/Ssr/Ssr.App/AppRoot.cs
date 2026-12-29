@@ -18,7 +18,8 @@ public sealed class AppRoot : Component
                 NavLink("/form", "active", "Form"),
                 NavLink("/selects", "active", "Selects"),
                 NavLink("/shared", "active", "Shared"),
-                NavLink("/size", "active", "Size")),
+                NavLink("/size", "active", "Size"),
+                NavLink("/time", "active", "Time")),
             Main(
                 Routes(
                     () => P(Class("not-found"), "Nothing lives at ", Code(Text(() => Router.Current!.PathName)), "."),
@@ -28,5 +29,6 @@ public sealed class AppRoot : Component
                     Route("/form", () => new FormPage().Render()),
                     Route("/selects", () => new SelectPage().Render()),
                     Route("/shared", () => new SharedPage().Render()),
-                    Route("/size", () => new SizePage().Render()))));
+                    Route("/size", () => new SizePage().Render()),
+                    Route("/time", () => new TimePage().Render()))));
 }
