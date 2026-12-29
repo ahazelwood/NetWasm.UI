@@ -8,6 +8,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: a component's `On…` property takes code to run, without `_ =>`:
+  `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
+  does the same. A call that returns a handler is still a handler. See "Code as a handler" in docs/templates.md.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`

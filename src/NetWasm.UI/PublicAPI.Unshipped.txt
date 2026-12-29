@@ -8,6 +8,11 @@ NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
 NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
 NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Action! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Action!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Func<System.Threading.Tasks.Task!>!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Delegate!>! make) -> System.Action!
 static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
 static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void

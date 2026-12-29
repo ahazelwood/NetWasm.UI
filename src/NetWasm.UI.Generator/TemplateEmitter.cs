@@ -1500,9 +1500,12 @@ internal sealed class TemplateEmitter
             {
                 // Through TemplateRuntime.After, whose overloads take a method that returns nothing or a Task, so
                 // @bind:after="SaveAsync" works as @bind:after="Save" does.
-                sb.Append("After = ").Append(R).Append("After(");
-                User(a.Code!);
-                sb.Append(')');
+                // Code to run (@bind:after="Save(item)") becomes a lambda. AfterCall is for a call: when it returns the
+                // handler, the call runs now, as MakeAfter(item) did before code was accepted.
+                var run = HandlerCode.Of(a.Code!.Code);
+                sb.Append("After = ").Append(R).Append(run is { MayReturnHandler: true } ? "AfterCall(" : "After(").Append(run?.Prefix);
+                User(a.Code);
+                sb.Append(run?.Suffix).Append(')');
             }
             else
             {
@@ -1903,11 +1906,11 @@ internal sealed class TemplateEmitter
 
     // As EmitHandler, for the event property of a component. The second argument is null, and has the property's type:
     // it tells C# which delegate to make, and that the event's own arguments are ignored.
-    private void EmitEventHandler(TAttribute a, HandlerCode run, string component, string property)
+    private void EmitEventHandler(TAttribute a, Directive code, HandlerCode run, string component, string property)
     {
         BeginHandler(a, run.MayReturnHandler ? "Handler" : "Run");
         sb.Append(run.Prefix);
-        User(a.Code!);
+        User(code);
         sb.Append(run.Suffix).Append(", false ? ").Append(component);
         User(new Directive(property, a.Start), ".", string.Empty, sb);
         sb.Append(": null)");
@@ -2216,6 +2219,11 @@ internal sealed class TemplateEmitter
             {
                 (runs ??= new(System.StringComparer.Ordinal))["On" + evt] = run;
             }
+            else if (CallbackCode(el.Tag, a, generic) is { } callback)
+            {
+                // OnPick="@Add(item)": the property form takes code as @onpick does.
+                (runs ??= new(System.StringComparer.Ordinal))[a.Name] = callback;
+            }
         }
 
         bool SetLate(string prop) => !generic!.Settable.ContainsKey(prop) || (runs is not null && runs.ContainsKey(prop));
@@ -2313,7 +2321,7 @@ internal sealed class TemplateEmitter
                         Assign(new Directive("On" + declared, a.Start));
                         if (runs is not null && runs.TryGetValue("On" + declared, out var run))
                         {
-                            EmitEventHandler(a, run, late ? "__nwC" : "default(" + el.Tag + typeArgs + ")!", "On" + declared);
+                            EmitEventHandler(a, a.Code, run, late ? "__nwC" : "default(" + el.Tag + typeArgs + ")!", "On" + declared);
                         }
                         else
                         {
@@ -2340,7 +2348,11 @@ internal sealed class TemplateEmitter
                 }
 
                 Assign(new Directive(a.Name, a.Start));
-                if (IsReactiveProp(el.Tag, a.Name) || (generic is not null && generic.Props.TryGetValue(a.Name, out var info) && info.Reactive))
+                if (runs is not null && runs.TryGetValue(a.Name, out var code))
+                {
+                    EmitEventHandler(a, new Directive(a.Segments[0].Text, a.Segments[0].Start), code, late ? "__nwC" : "default(" + el.Tag + typeArgs + ")!", a.Name);
+                }
+                else if (IsReactiveProp(el.Tag, a.Name) || (generic is not null && generic.Props.TryGetValue(a.Name, out var info) && info.Reactive))
                 {
                     EmitReactivePropValue(a);
                 }
@@ -2694,6 +2706,8 @@ internal sealed class TemplateEmitter
     {
         var plan = new List<InferredArg>();
         var covered = new HashSet<string>(System.StringComparer.Ordinal);
+        List<InferredArg>? callbacks = null;
+        var coveredByCallbacks = new HashSet<string>(System.StringComparer.Ordinal);
         string? reason = null;
         if (!generic.CanInfer)
         {
@@ -2717,6 +2731,11 @@ internal sealed class TemplateEmitter
 
                 var arg = new InferredArg(a, prop, info, bind);
                 plan.Add(arg);
+                var isCallback = CallbackCode(el.Tag, a, generic) is not null;
+                if (isCallback)
+                {
+                    (callbacks ??= new()).Add(arg);
+                }
 
                 // Only positions C# can fix a type parameter from count: KeyOf="@(f => f.Name)" doesn't fix TItem
                 // in Func<TItem, string>, and Value="@null" fixes nothing. Such an argument still goes to the method
@@ -2727,9 +2746,23 @@ internal sealed class TemplateEmitter
                     {
                         if (Regex.IsMatch(part, @"\b" + Regex.Escape(t) + @"\b"))
                         {
-                            covered.Add(t);
+                            (isCallback ? coveredByCallbacks : covered).Add(t);
                         }
                     }
+                }
+            }
+
+            // OnPick="@Add(item)" is code to run and says nothing about the types: it is set once the others have fixed them.
+            // When they don't, it can only be a call that returns the handler, whose type does.
+            if (callbacks is not null)
+            {
+                if (System.Array.TrueForAll(generic.TypeParams, covered.Contains))
+                {
+                    plan.RemoveAll(callbacks.Contains);
+                }
+                else
+                {
+                    covered.UnionWith(coveredByCallbacks);
                 }
             }
 
@@ -3029,6 +3062,26 @@ internal sealed class TemplateEmitter
     /// <summary>Ends the name of an event in <c>componentEvents</c> whose property a parent can set but not read.</summary>
     internal const string WriteOnlyEvent = "!";
 
+    /// <summary>
+    /// The code to run that <paramref name="a"/> gives an <c>On…</c> delegate property, as in <c>OnSelect="@Go(item)"</c>;
+    /// null for a handler, for another property, and for one of an inferred tag that can't be set late.
+    /// </summary>
+    private HandlerCode? CallbackCode(string tag, TAttribute a, GenericComponent? generic)
+    {
+        if (a.IsDirective || !a.Name.StartsWith("On", System.StringComparison.Ordinal) || !a.HasValue || a.Segments.Count != 1 || !a.Segments[0].IsCode
+            || (generic is not null && (generic.InitOnly.Contains(a.Name) || generic.Required.Contains(a.Name))))
+        {
+            return null;
+        }
+
+        // A project's events are listed by name; the other callbacks by property, marked.
+        var component = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
+        var evt = a.Name.Substring(2);
+        return componentEvents.Contains(TemplateCompiler.CallbackMark + component + "." + a.Name) || componentEvents.Contains(component + "." + evt)
+            ? HandlerCode.Of(a.Segments[0].Text)
+            : null;
+    }
+
     // Filled with eventsByComponent.
     private readonly HashSet<string> writeOnlyEvents = new(System.StringComparer.Ordinal);
 
@@ -3047,7 +3100,7 @@ internal sealed class TemplateEmitter
             foreach (var entry in componentEvents)
             {
                 var dot = entry.IndexOf('.');
-                if (dot <= 0)
+                if (dot <= 0 || entry.StartsWith(TemplateCompiler.CallbackMark, System.StringComparison.Ordinal))
                 {
                     continue;
                 }

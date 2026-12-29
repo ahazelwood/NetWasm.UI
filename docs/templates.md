@@ -394,6 +394,12 @@ would:
 - `SaveAsync()` without `await` starts the task and does not look at it again, so a failure after
   its first `await` is lost, as with `() => SaveAsync()`. With `await`, it is thrown as from any
   `async void` method.
+- **A component's `On…` property takes code too**, after the `@` that makes a property's value C#:
+  `<CommandItem OnSelect="@Go(station)" />`, or `OnSelect="@(Close(); Go(station))"` for more than one
+  statement. This also works for components of libraries, and for names that are DOM events, such as
+  `OnSelect`. The property must be an `Action` or `Func` that can be read. Any other property, such as
+  `KeyOf`, gets the value of the expression.
+- `@bind:after="Save(item)"` takes code in the same way.
 - Not code: `busy ? A() : B()` (use `if`), and `new Window()` without a `;`.
 - These need the lambda:
   - an event property without a public `get`, and an `init`-only event on an

@@ -852,6 +852,29 @@ public static class TemplateRuntime
     public static Model<T> ModelOf<T>(Field<T> field) => field;
 
     // ---- @bind:after ----
+    // Code to run that is a call, @bind:after="Save(item)", goes to AfterCall: only the call's type tells whether it
+    // returns the handler, as for Handler above. Not overloads of After, which a lambda that only throws would then fit twice.
+
+    /// <summary><c>@bind:after="Save(item)"</c>: the call runs after each write, and its result is dropped.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Action after) => after;
+
+    /// <summary><c>@bind:after="SaveAsync(item)"</c>: as <see cref="After(Func{System.Threading.Tasks.Task})"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<System.Threading.Tasks.Task> after) => After(after);
+
+    /// <summary><c>@bind:after="MakeAfter(item)"</c>: the call runs now, and what it returns after each write.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<Action> make) => make();
+
+    /// <inheritdoc cref="AfterCall(Func{Action})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<Func<System.Threading.Tasks.Task>> make) => After(make());
+
+    /// <inheritdoc cref="Handler(Func{Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(NotAHandler, error: true)]
+    public static Action AfterCall(Func<Delegate> make) => throw new NotSupportedException(NotAHandler);
 
     /// <summary><c>@bind:after</c> with a method or lambda that returns nothing: run as it is.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

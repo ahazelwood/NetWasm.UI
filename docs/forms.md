@@ -434,6 +434,7 @@ C# in the bound expression:
 ```
 
 - `@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
+  It also takes code to run, as an event does: `@bind:after="Save(item)"`.
 - `@bind:event` is `"input"` or `"change"`.
 - `@bind:debounce` can't be combined with `@bind:event="change"`; the build reports it.
 - Vue-style modifiers (`@bind.trim`, `@bind:number`) are reported too, with what to write instead.
