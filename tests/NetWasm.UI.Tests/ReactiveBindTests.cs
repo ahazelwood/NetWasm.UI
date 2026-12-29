@@ -387,7 +387,7 @@ public class ReactiveBindTests
             + Code.Replace("public Item One", "private Signal<string> raw = new(\"\"); public partial string Split { get; set; } public Item One"), null, names));
 
     // A template that binds its own signal compiles from its text, also while another class has a [Reactive] property of
-    // that name. One that needs types has them read on each C# edit, and is emitted again only when they changed.
+    // that name. One that needs types is emitted again only when they changed.
     [Theory]
     [InlineData("Name")]
     [InlineData("One.Name", IncrementalStepRunReason.Unchanged)]
@@ -411,8 +411,15 @@ public class ReactiveBindTests
         static TypeProbe Probe(string name, string markup) => new(new TemplateInput(
             "C:\\p\\" + name + ".nwui", markup + "\n@code { public Item One { get; } = new(); }", "App", "C:\\p\\", modelBinding: false, reactiveProps: "", constructors: "", generics: "", events: "", props: "", bindsReactive: true));
         static TemplateComponents Components(string props) => new([("C:\\p\\B.nwui", "namespace App { public partial class B { " + props + " } }")]);
-        List<BindSettings?> Read(string b, string props, Compilation c) => TemplateCompiler.ReadTypes(
-            [Probe("A", "<div><input @bind=\"One.Name\" /></div>"), Probe("B", b)], c, Components(props), default).Select(r => r.Types).ToList();
+        // As in the generator: C# that is equal to that of the run before is that one.
+        var visible = new VisibleCSharp(compilation, default);
+        List<BindSettings?> Read(string b, string props, Compilation c)
+        {
+            var now = new VisibleCSharp(c, default);
+            visible = now.Equals(visible) ? visible : now;
+            return TemplateCompiler.ReadTypes(
+                [Probe("A", "<div><input @bind=\"One.Name\" /></div>"), Probe("B", b)], c, Components(props), visible, default).Select(r => r.Types).ToList();
+        }
 
         var first = Read("<div><input @bind=\"One.Name\" /></div>", "", compilation);
         var edited = Read("<p><input @bind=\"One.Done\" /></p>", "", compilation);
@@ -421,8 +428,74 @@ public class ReactiveBindTests
         Assert.NotSame(first[1], edited[1]);
         Assert.NotEqual(first[1], edited[1]);
 
+        var other = compilation.SyntaxTrees[1];
+        var inside = compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("class Other { int a; void M() { a = 1; } }", (CSharpParseOptions)other.Options));
+        Assert.Same(first[0], Read("<p><input @bind=\"One.Done\" /></p>", "", inside)[0]);
+
         Assert.NotSame(first[0], Read("<p><input @bind=\"One.Done\" /></p>", "public string New { get; set; }", compilation)[0]);
         Assert.NotSame(first[0], Read("<p><input @bind=\"One.Done\" /></p>", "", compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class More { }", (CSharpParseOptions)compilation.SyntaxTrees[0].Options)))[0]);
+    }
+
+    // What a template can't see of a C# file changes no types. The rest does, or may.
+    [Theory]
+    [InlineData("class A { public int P() { return 1; } }", "class A { public int P() { return 2; } }", true)]
+    [InlineData("class A { public int P => 1; }", "class A { public int P => 2; }", true)]
+    [InlineData("class A { public int P { get { return 1; } } }", "class A { public int P { get { return 2; } } }", true)]
+    [InlineData("class A { public int P { get; } = 1; }", "class A { public int P { get; } = 2; }", true)]
+    [InlineData("class A { public int p = 1; }", "class A { public int p = 2; }", true)]
+    [InlineData("class A { public A() { } }", "class A { public A() { var x = 1; } }", true)]
+    [InlineData("class A { }", "// Comment\nclass  A\n{ }", true)]
+    [InlineData("class A { int a; }", "class A { string b; private void M() { } }", true)]
+    [InlineData("class A { private int P { get; set; } }", "class A { }", true)]
+    [InlineData("class A { public int P; }", "class A { public string P; }", false)]
+    [InlineData("class A { internal int P; }", "class A { }", false)]
+    [InlineData("class A { protected int P; }", "class A { }", false)]
+    [InlineData("partial class A { int a; }", "partial class A { string a; }", false)]      // the template may be the other part
+    [InlineData("interface A { int P { get; } }", "interface A { string P { get; } }", false)]
+    [InlineData("class A { public int P { get; set; } }", "class A { public int P { get; private set; } }", false)]
+    [InlineData("class A { public int P { get; } }", "class A { public int P { get => 1; } }", false)]
+    [InlineData("class A { public int P; }", "class A { [Reactive] public int P; }", false)]
+    [InlineData("class A { }", "class A : B { }", false)]
+    [InlineData("class A { }", "class A { class B { } }", false)]
+    [InlineData("class A { }", "namespace N; class A { }", false)]
+    [InlineData("class A { }", "using B = System.Int32; class A { }", false)]
+    [InlineData("class A { public const int P = 1; }", "class A { public const int P = 300; }", false)]   // fits a byte, or not
+    [InlineData("enum A { B = 1 }", "enum A { B = 2 }", false)]
+    [InlineData("class A { public void M(int a = 1) { } }", "class A { public void M(int a = 2) { } }", false)]
+    [InlineData("class A { public string P; }", "#nullable disable\nclass A { public string P; }", false)]
+    [InlineData("class A { void M() { } public string P; }", "class A { void M() {\n#nullable disable\n} public string P; }", false)]
+    [InlineData("class A { public void M() { } public string P; }", "class A { public void M() {\n#nullable disable\n} public string P; }", false)]
+    [InlineData("#if X\nclass A { }\n#endif", "#if !X\nclass A { }\n#endif", false)]
+    public void Only_CSharp_a_template_can_see_counts_as_changed(string before, string after, bool same)
+    {
+        var parse = new CSharpParseOptions(LanguageVersion.Preview);
+
+        Assert.Equal(same, VisibleCSharp.Of(CSharpSyntaxTree.ParseText(before, parse), default) == VisibleCSharp.Of(CSharpSyntaxTree.ParseText(after, parse), default));
+    }
+
+    [Fact]
+    public void Other_references_or_options_count_as_changed()
+    {
+        var (_, compilation) = Incremental("One.Name");
+        var visible = new VisibleCSharp(compilation, default);
+
+        Assert.Equal(visible, new VisibleCSharp(compilation.Clone(), default));
+        Assert.NotEqual(visible, new VisibleCSharp(compilation.RemoveReferences(compilation.References.First()), default));
+        Assert.NotEqual(visible, new VisibleCSharp(compilation.WithOptions(compilation.Options.WithNullableContextOptions(NullableContextOptions.Enable)), default));
+        Assert.NotEqual(visible, new VisibleCSharp(compilation.RemoveSyntaxTrees(compilation.SyntaxTrees[1]), default));
+    }
+
+    [Theory]
+    [InlineData("class Other { int a; void M() { a = 1; } }", IncrementalStepRunReason.Unchanged)]
+    [InlineData("class Other { public int A; }", IncrementalStepRunReason.Modified)]
+    public void Editing_code_inside_a_method_keeps_the_types_that_were_read(string edited, IncrementalStepRunReason expected)
+    {
+        var (driver, compilation) = Incremental("One.Name");
+        var other = compilation.SyntaxTrees[1];
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText(edited, (CSharpParseOptions)other.Options)));
+
+        var step = Assert.Single(driver.GetRunResult().Results[0].TrackedSteps[TemplateCompiler.VisibleCSharpStep]);
+        Assert.Equal(expected, Assert.Single(step.Outputs).Reason);
     }
 
     [Fact]

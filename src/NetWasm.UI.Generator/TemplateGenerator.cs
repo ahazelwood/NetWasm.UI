@@ -379,7 +379,7 @@ internal static class TemplateCompiler
         var probe = new TypeProbe(new TemplateInput(
             path, text, rootNamespace, projectDir, modelBinding, reactiveProps ?? string.Empty, injectedConstructors ?? string.Empty, genericComponents ?? string.Empty,
             componentEvents ?? string.Empty, componentProps ?? string.Empty, templateBlocks, elementAttributes, textSlots, lazyTypes));
-        return EmitWithTypes(ReadTypes(System.Collections.Immutable.ImmutableArray.Create(probe), compilation, components, ct)[0]);
+        return EmitWithTypes(ReadTypes(System.Collections.Immutable.ImmutableArray.Create(probe), compilation, components, null, ct)[0]);
     }
 
     /// <summary>The second pass of <see cref="CompileWithTypes"/>, for a template with what <see cref="ReadTypes"/> found.</summary>
@@ -393,18 +393,17 @@ internal static class TemplateCompiler
     /// Reads the types the first pass of each template asked for; null for a template whose first pass found an error,
     /// which is reported as the final pass would. One compilation serves all the templates: C# binds the project's
     /// declarations again for each new one, which costs far more than reading a template's few types. What was read is kept
-    /// with the compilation, so that editing one template reads the types of that one only.
+    /// in <paramref name="visible"/>, so that editing one template reads the types of that one only, and editing C# that no
+    /// template can see reads none.
     /// </summary>
-    public static List<(TypeProbe Probe, BindSettings? Types)> ReadTypes(System.Collections.Immutable.ImmutableArray<TypeProbe> probes, Compilation compilation, TemplateComponents? components, System.Threading.CancellationToken ct)
+    public static List<(TypeProbe Probe, BindSettings? Types)> ReadTypes(System.Collections.Immutable.ImmutableArray<TypeProbe> probes, Compilation compilation, TemplateComponents? components, VisibleCSharp? visible, System.Threading.CancellationToken ct)
     {
         var result = new List<(TypeProbe Probe, BindSettings? Types)>(probes.Length);
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
 
         // Types depend on the C#, on what the templates declare, and on the template itself: with the first two unchanged,
         // those of an unchanged template are the ones read before.
-        var key = compilation;
-        var before = ReadBefore.TryGetValue(key, out var kept) ? kept.Read : default;
-        var known = Equals(before.Components, components) ? before.Types : null;
+        var known = visible?.TypesRead is { } before && Equals(before.Item1, components) ? before.Item2 : null;
         BindSettings? Known(TypeProbe probe) =>
             known is not null && known.TryGetValue(probe.Input.Path, out var read) && read.Probe.Equals(probe) ? read.Types : null;
 
@@ -436,27 +435,13 @@ internal static class TemplateCompiler
             }
         }
 
-        // Replaced as a whole: two runs with one compilation may be here at once, and either result is right.
-        if (all.Count > 0)
+        // Replaced as a whole: two runs may be here at once, and either result is right.
+        if (visible is not null)
         {
-            ReadBefore.GetOrCreateValue(key).Set(components, all);
+            visible.TypesRead = System.Tuple.Create(components, all);
         }
 
         return result;
-    }
-
-    // Goes away with the compilation, and holds nothing of it.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Compilation, TypesRead> ReadBefore = new();
-
-    private sealed class TypesRead
-    {
-        private System.Tuple<TemplateComponents?, Dictionary<string, (TypeProbe Probe, BindSettings Types)>>? read;
-
-        public (TemplateComponents? Components, Dictionary<string, (TypeProbe Probe, BindSettings Types)>? Types) Read =>
-            read is { } r ? (r.Item1, r.Item2) : (null, null);
-
-        public void Set(TemplateComponents? components, Dictionary<string, (TypeProbe Probe, BindSettings Types)> types) =>
-            read = System.Tuple.Create(components, types);
     }
 
     private static BindSettings TypesIn(SyntaxTree tree, Compilation compilation, bool modelBinding, System.Threading.CancellationToken ct)
@@ -1054,8 +1039,11 @@ internal static class TemplateCompiler
     public static readonly DiagnosticDescriptor BindError = new(
         "NWUI006", "Property can't be bound", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    /// <summary>The tracking name of the step that reads the types templates need, again on each C# edit.</summary>
+    /// <summary>The tracking name of the step that reads the types templates need.</summary>
     public const string BindTypesStep = "BindTypes";
+
+    /// <summary>The tracking name of the step that finds whether a C# edit changed anything a template can see.</summary>
+    public const string VisibleCSharpStep = "VisibleCSharp";
 
     /// <summary>
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for one class of this project, found by its declaration: those
@@ -2039,8 +2027,8 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
         // property's type (see TemplateCompiler.CompileWithTypes). Without it, only a template that may bind a [Reactive]
-        // property by name does. Their types are read again when C# code changes, for all of them at once, and a template
-        // is emitted again only when its types changed.
+        // property by name does. Their types are read again when the C# they can see changes, for all of them at once, and
+        // a template is emitted again only when its types changed.
         // The components written as templates, declared for that pass: the compilation doesn't hold their classes. While
         // no template needs types, no template is parsed for this.
         var typesNeeded = inputs.Select(static (t, _) => t.NeedsTypes).Collect().Select(static (all, _) => all.Contains(true));
@@ -2054,13 +2042,21 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new TemplateComponents(all));
 
+        // Equal to the one of the run before when an edit changed nothing a template can see. The pipeline goes on with that
+        // earlier one then, which has the types that were read.
+        var visible = context.CompilationProvider
+            .Combine(typesNeeded)
+            .Select(static (pair, ct) => pair.Right ? new VisibleCSharp(pair.Left, ct) : null)
+            .WithTrackingName(TemplateCompiler.VisibleCSharpStep);
+
         var typedTemplates = inputs
             .Where(static t => t.NeedsTypes)
             .Select(static (t, _) => new TypeProbe(t))
             .Collect()
             .Combine(context.CompilationProvider)
             .Combine(components)
-            .SelectMany(static (pair, ct) => TemplateCompiler.ReadTypes(pair.Left.Left, pair.Left.Right, pair.Right, ct))
+            .Combine(visible)
+            .SelectMany(static (pair, ct) => TemplateCompiler.ReadTypes(pair.Left.Left.Left, pair.Left.Left.Right, pair.Left.Right, pair.Right, ct))
             .WithTrackingName(TemplateCompiler.BindTypesStep)
             .Select(static (read, _) => TemplateCompiler.EmitWithTypes(read));
 
