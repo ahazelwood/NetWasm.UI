@@ -1,5 +1,6 @@
 using System;
 using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using Site.Code;
 using Site.Demos;
@@ -10,13 +11,16 @@ namespace Site.Pages;
 /// <summary>"/examples/*": a layout route with a sidebar and a nested route per demo.</summary>
 public sealed class ExamplesPage : Component
 {
-    private sealed class Demo(string slug, string title, string blurb, string[] files, Func<Node> render)
+    private sealed class Demo(string slug, string title, string blurb, string[] files, Func<Node> render, string? plain = null)
     {
         public string Slug { get; } = slug;
         public string Title { get; } = title;
         public string Blurb { get; } = blurb;
         public string[] Files { get; } = files;
         public Func<Node> Render { get; } = render;
+
+        /// <summary>A template that does the same with plain signals: shown on request, never run.</summary>
+        public string? Plain { get; } = plain;
     }
 
     private static readonly Demo[] Demos =
@@ -24,7 +28,7 @@ public sealed class ExamplesPage : Component
         new("counter", "Counter", "A [Reactive] property, a Computed and an @if block. Only the text nodes that read the count change.",
             ["CounterDemo"], () => new CounterDemo().Render()),
         new("todos", "Todos", "A keyed @foreach with two-way binding. Adding or toggling an item touches only that item's nodes.",
-            ["TodoDemo"], () => new TodoDemo().Render()),
+            ["TodoDemo"], () => new TodoDemo().Render(), plain: "TodoSignals"),
         new("form", "Form validation", "Fields with validators, accessible error messages and an async submit with a server-side error.",
             ["FormDemo"], () => new FormDemo().Render()),
         new("async", "Async search", "A Resource keyed on a signal: each keystroke cancels the running search and starts a new one.",
@@ -148,15 +152,6 @@ public sealed class ExamplesPage : Component
     private static Node ShowDemo(Demo demo)
     {
         SiteLinks.SetTitle(demo.Title + " example");
-        var sources = new Content[demo.Files.Length];
-        for (var i = 0; i < demo.Files.Length; i++)
-        {
-            // A name with an extension is that file (a demo's .cs or .mjs); a bare name is a .nwui template.
-            var file = demo.Files[i].Contains('.') ? demo.Files[i] : demo.Files[i] + ".nwui";
-            var lang = Highlighter.LanguageOf(file.Substring(file.LastIndexOf('.') + 1));
-            sources[i] = new SourceView { Path = "/source/" + file + ".txt", Lang = lang, Caption = file }.Render();
-        }
-
         return Div(
             Class("example"),
             P(Class("eyebrow"), "Example"),
@@ -165,7 +160,38 @@ public sealed class ExamplesPage : Component
             Div(
                 Class("example-split"),
                 Div(Class("live"), Div(Class("live-label"), Span(Class("pulse")), "Live"), Div(Class("live-body"), demo.Render())),
-                Div(Class("sources"), Spread(sources))));
+                demo.Plain is null ? Sources(demo.Files) : SourceChoice(demo.Files, demo.Plain)));
+    }
+
+    private static Node Sources(params string[] files)
+    {
+        var sources = new Content[files.Length];
+        for (var i = 0; i < files.Length; i++)
+        {
+            // A name with an extension is that file (a demo's .cs or .mjs); a bare name is a .nwui template.
+            var file = files[i].Contains('.') ? files[i] : files[i] + ".nwui";
+            var lang = Highlighter.LanguageOf(file.Substring(file.LastIndexOf('.') + 1));
+            sources[i] = new SourceView { Path = "/source/" + file + ".txt", Lang = lang, Caption = file }.Render();
+        }
+
+        return Div(Class("sources"), Spread(sources));
+    }
+
+    // Two toggle buttons over the source. The plain version's file is fetched only when it is chosen.
+    private static Node SourceChoice(string[] files, string plain)
+    {
+        var showPlain = new Signal<bool>(false);
+        Node Choice(string text, bool value) => Button(
+            Class("btn btn-sm"),
+            Type("button"),
+            Attr("aria-pressed", () => showPlain.Value == value ? "true" : "false"),
+            OnClick(() => showPlain.Value = value),
+            text);
+
+        return Div(
+            Class("sources"),
+            Div(Class("row"), Attr("role", "group"), Attr("aria-label", "Source version"), Choice("Live version", false), Choice("Plain signals", true)),
+            When(() => showPlain.Value, () => Sources(plain), () => Sources(files)));
     }
 
     private static Node NotFound() =>
