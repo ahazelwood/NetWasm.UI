@@ -123,13 +123,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
 - Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
-  changes them, and tag and attribute names are read once per page.
+  changes them, and most tag and attribute names that repeat on a long page are read once.
 - Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
   when they went.
 - Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
   their number, and closing a long `Select` takes less.
+- Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
+  number.
 
 ### Fixed
 
@@ -149,6 +151,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a library component's `Prop<T>` property also gets a getter when the tag has the component's
   full name, or a global alias, and another component has the same short name. It used to get the value
   once.
+- Templates: a library component's plain property (`<Kit.Bar Max="@N()" />` for an `int Max`) no longer
+  fails to compile when one of the project's own components has the same short name and a `Prop<T>` of
+  that name. An `@using` alias now always means the component it names, so a `Prop<T>` of one of the
+  project's own components gets a getter through an alias too.
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
