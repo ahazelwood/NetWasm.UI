@@ -72,6 +72,29 @@ equality rules as `Signal<T>`. It also adds a `NameSignal` property for APIs tha
 such as `Text(signal)`, form bindings or a component's `Signal<T>` prop. When the setter is more
 restricted than the property (`private set`), `NameSignal` is an `IReadOnlySignal<T>`.
 
+In a template, `@bind` takes the property's own name and binds the signal behind it, so you don't
+need `NameSignal` there:
+
+```html
+<input @bind="Draft" />
+@foreach (var item in Items)
+{
+    <input type="checkbox" @bind="item.Done" />
+}
+
+@code {
+    [Reactive("")] public partial string Draft { get; set; }
+}
+```
+
+With an object that may be null, bind through `?.`: `@bind="Selected?.Name"`. While `Selected` is null the
+input is empty and typing does nothing, and it follows `Selected` when that changes. A property with a
+`private set` can be bound in its own component's template, as only the component can set it; anywhere
+else that is the error `NWUI006`.
+
+The property has to be declared in the same project. For one from a referenced project or package, bind
+its signal: `@bind="item.DoneSignal"`.
+
 - It works in C# files and in `@code` blocks of `.nwui` templates. In a template, `@Count` reads it.
 - The property and every class around it must be `partial`, with `{ get; set; }` and no body.
   `static` properties and record classes work; structs do not. Other cases are build error

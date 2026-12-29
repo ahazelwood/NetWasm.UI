@@ -80,7 +80,7 @@ Each row shows template syntax and the C# it compiles to.
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
 | `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"` | `ListenerFlags.PreventDefaultKeys` with that key list: only those keys have their default action prevented (see [Prevent the default for some keys](components.md#prevent-the-default-for-some-keys)). Modifiers other than `Ctrl`, `Alt`, `Shift` and `Meta` in a key are an error, and so is `:preventKeys` with `:passive` |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
-| `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)) |
+| `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)). A [`[Reactive]`](reactivity.md#reactive-properties) property is bound by its own name: `@bind="Draft"`, `@bind="item.Done"` |
 | `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
 | `@ref="field"` | assigns the `Element` (or component) to a generated field |
 
@@ -108,7 +108,7 @@ Each row shows template syntax and the C# it compiles to.
 | `@render(Row, item)` | a `Slot<T>` rendered with an argument (`Row.With(item)`); an unset slot renders nothing. See [Generic components](#generic-components-and-slots-with-parameters) |
 | `@render(Header) { <h3>Untitled</h3> }`, `@render(Row, item) { … }` | the slot, or the block whenever the slot renders nothing (not passed, or passed but empty). See [Fallback content](#fallback-content) |
 | `<ItemSelect TItem="Fruit" …>`, `<ItemSelect Items="@fruits" …>` | `new ItemSelect<Fruit> { … }`: give each type argument as an attribute, or none to infer them from the other attributes; see [Type inference](#type-inference) |
-| `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it. The name matches the property in any case (`@bind-open` sets `Open`) on components of your project and of libraries it references; on any other, it's kept as written |
+| `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it. A `[Reactive]` property gives the signal behind it. The name matches the property in any case (`@bind-open` sets `Open`) on components of your project and of libraries it references; on any other, it's kept as written |
 | `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
@@ -869,6 +869,7 @@ Template errors are reported with the position in the `.nwui` file:
 | `NWUI003` | unsupported construct, or `NwUiElementAttributes` that aren't valid or that name an attribute written on the element ([Attributes on every element](#attributes-on-every-element)) |
 | `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event ([Declared events](#declared-events)) |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
+| `NWUI006` | `@bind` names a `[Reactive]` property the template can't set, because of a `private set` for instance; says what to change. It comes with the C# error at the same place |
 
 Your C# is emitted under `#line`, so C# errors also point at the template, for example
 `CounterView.nwui(3,69): error CS0103`.
