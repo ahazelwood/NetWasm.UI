@@ -48,95 +48,123 @@ public partial class PrimesPage : global::NetWasm.UI.Component
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.On("click", 
 #line 6 "/_/samples/Workers/PrimesPage.nwui"
-                                     () => Count(1_000_000)
+                           global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(2, global::NetWasm.UI.Html.On("click", 
+(() => 
+#line 6 "/_/samples/Workers/PrimesPage.nwui"
+                                     Count(1_000_000)
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(2, global::NetWasm.UI.Html.On("click", 
 #line 7 "/_/samples/Workers/PrimesPage.nwui"
-                                     () => Count(500_000_000)
+                           global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(3, global::NetWasm.UI.Html.On("click", 
+(() => 
+#line 7 "/_/samples/Workers/PrimesPage.nwui"
+                                     Count(500_000_000)
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(3, global::NetWasm.UI.Html.On("click", 
 #line 8 "/_/samples/Workers/PrimesPage.nwui"
-                                      () => limit.Value = 0
+                            global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(4, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
+(() => 
+#line 8 "/_/samples/Workers/PrimesPage.nwui"
+                                      Limit = 0
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(4, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 10 "/_/samples/Workers/PrimesPage.nwui"
-                                              progress
+                                              Progress
 #line hidden
 ) ?? "")).Text(5, () => 
 #line 11 "/_/samples/Workers/PrimesPage.nwui"
                     Status()
 #line hidden
-).With(6, global::NetWasm.UI.Html.On("click", 
+).With(6, global::NetWasm.UI.Html.On("click", () => 
 #line 12 "/_/samples/Workers/PrimesPage.nwui"
-                                     () => clicks.Value++
+                                     Clicks++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(7, () => 
 #line 12 "/_/samples/Workers/PrimesPage.nwui"
-                                                                    clicks
+                                                        Clicks
 #line hidden
 ).With(8, global::NetWasm.UI.Html.On("click", 
 #line 16 "/_/samples/Workers/PrimesPage.nwui"
-                                    () => _ = RunsAsync()
+                          global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(9, global::NetWasm.UI.Html.On("click", 
+(() => 
+#line 16 "/_/samples/Workers/PrimesPage.nwui"
+                                    RunsAsync()
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(9, global::NetWasm.UI.Html.On("click", 
 #line 17 "/_/samples/Workers/PrimesPage.nwui"
-                                     () => _ = StatsAsync()
+                           global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(10, global::NetWasm.UI.Html.On("click", 
+(() => 
+#line 17 "/_/samples/Workers/PrimesPage.nwui"
+                                     StatsAsync()
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(10, global::NetWasm.UI.Html.On("click", 
 #line 18 "/_/samples/Workers/PrimesPage.nwui"
-                                      () => _ = StreamAsync()
+                            global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(11, () => 
+(() => 
+#line 18 "/_/samples/Workers/PrimesPage.nwui"
+                                      StreamAsync()
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(11, () => 
 #line 20 "/_/samples/Workers/PrimesPage.nwui"
-                    result
+                    Result
 #line hidden
 ).With(12, global::NetWasm.UI.Html.On("click", 
 #line 23 "/_/samples/Workers/PrimesPage.nwui"
-                                       () => _ = ParallelAsync()
+                             global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(13, () => 
+(() => 
+#line 23 "/_/samples/Workers/PrimesPage.nwui"
+                                       ParallelAsync()
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(13, () => 
 #line 24 "/_/samples/Workers/PrimesPage.nwui"
-                  pool
+                  Pool
 #line hidden
 ).Root;
     }
 
 #line 31 "/_/samples/Workers/PrimesPage.nwui"
        
-    private readonly Signal<int> limit = new(0);
-    private readonly Signal<int> progress = new(0);
-    private readonly Signal<int> clicks = new(0);
-    private readonly Signal<string> result = new("");
-    private readonly Signal<string> pool = new("");
+    [Reactive] private partial int Limit { get; set; }
+    [Reactive] private partial int Progress { get; set; }
+    [Reactive] private partial int Clicks { get; set; }
+    [Reactive("")] private partial string Result { get; set; }
+    [Reactive("")] private partial string Pool { get; set; }
     private Resource<int> primes = null!;
 
     partial void OnInit()
     {
         // Changing the limit cancels a running count; 0 means "not counting". The worker stops at its next
         // Worker.YieldAsync and keeps its state.
-        var report = NetWasm.UI.Workers.Worker.Progress<int>(p => progress.Value = p);
-        primes = Resource.Create(() => limit.Value == 0 ? (int?)null : limit.Value, (n, ct) => Primes.CountAsync(n, report, ct));
+        var report = NetWasm.UI.Workers.Worker.Progress<int>(p => Progress = p);
+        primes = Resource.Create(() => Limit == 0 ? (int?)null : Limit, (n, ct) => Primes.CountAsync(n, report, ct));
     }
 
     private void Count(int n)
     {
-        progress.Value = 0;
-        limit.Value = n;
+        Progress = 0;
+        Limit = n;
     }
 
     private string Status() =>
-        limit.Value == 0 ? "Idle."
-        : primes.Loading ? "Counting to " + limit.Value.ToString() + "…"
+        Limit == 0 ? "Idle."
+        : primes.Loading ? "Counting to " + Limit + "…"
         : primes.Error is { } e ? "Failed: " + e.Message
-        : primes.Latest.ToString() + " primes up to " + limit.Value.ToString() + ".";
+        : primes.Latest + " primes up to " + Limit + ".";
 
     private async Task RunsAsync() =>
-        result.Value = (await Primes.RunsAsync()).ToString() + " counts started.";
+        Result = await Primes.RunsAsync() + " counts started.";
 
     private async Task StatsAsync()
     {
         var stats = await Primes.StatsAsync(new PrimeRange { From = 1, To = 100 });
-        result.Value = stats.Count.ToString() + " primes, largest " + stats.Largest.ToString() + ", " + stats.TwinPairs.ToString() + " twin pairs.";
+        Result = stats.Count + " primes, largest " + stats.Largest + ", " + stats.TwinPairs + " twin pairs.";
     }
 
     private async Task StreamAsync()
@@ -151,17 +179,17 @@ public partial class PrimesPage : global::NetWasm.UI.Component
             }
         }
 
-        result.Value = string.Join(", ", found);
+        Result = string.Join(", ", found);
     }
 
     private async Task ParallelAsync()
     {
-        const int Limit = 4_000_000, Parts = 8;
-        pool.Value = "Counting…";
+        const int Max = 4_000_000, Parts = 8;
+        Pool = "Counting…";
         var parts = new Task<int>[Parts];
         for (var i = 0; i < Parts; i++)
         {
-            parts[i] = Math.CountRangeAsync(i * (Limit / Parts), (i + 1) * (Limit / Parts) + (i == Parts - 1 ? 1 : 0));
+            parts[i] = Math.CountRangeAsync(i * (Max / Parts), (i + 1) * (Max / Parts) + (i == Parts - 1 ? 1 : 0));
         }
 
         var counts = await Task.WhenAll(parts);
@@ -171,9 +199,64 @@ public partial class PrimesPage : global::NetWasm.UI.Component
             total += c;
         }
 
-        pool.Value = total.ToString() + " primes up to " + Limit.ToString() + ".";
+        Pool = total + " primes up to " + Max + ".";
     }
 
 
 #line default
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Limit = new(default!);
+
+    private partial int Limit
+    {
+        get => __nwReactive_Limit.Value;
+        set => __nwReactive_Limit.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Limit"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> LimitSignal => __nwReactive_Limit;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Progress = new(default!);
+
+    private partial int Progress
+    {
+        get => __nwReactive_Progress.Value;
+        set => __nwReactive_Progress.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Progress"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> ProgressSignal => __nwReactive_Progress;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Clicks = new(default!);
+
+    private partial int Clicks
+    {
+        get => __nwReactive_Clicks.Value;
+        set => __nwReactive_Clicks.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Clicks"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> ClicksSignal => __nwReactive_Clicks;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Result = new("");
+
+    private partial string Result
+    {
+        get => __nwReactive_Result.Value;
+        set => __nwReactive_Result.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Result"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> ResultSignal => __nwReactive_Result;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Pool = new("");
+
+    private partial string Pool
+    {
+        get => __nwReactive_Pool.Value;
+        set => __nwReactive_Pool.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Pool"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> PoolSignal => __nwReactive_Pool;
 }

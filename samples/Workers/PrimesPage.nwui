@@ -3,25 +3,25 @@
     <h1>Web Workers</h1>
     <p>Counts primes in a C# Web Worker. Keep clicking while it runs: the page is not blocked.</p>
     <p>
-        <button id="small" @onclick="() => Count(1_000_000)">Count to 1,000,000</button>
-        <button id="large" @onclick="() => Count(500_000_000)">Count to 500,000,000</button>
-        <button id="cancel" @onclick="() => limit.Value = 0">Cancel</button>
+        <button id="small" @onclick="Count(1_000_000)">Count to 1,000,000</button>
+        <button id="large" @onclick="Count(500_000_000)">Count to 500,000,000</button>
+        <button id="cancel" @onclick="Limit = 0">Cancel</button>
     </p>
-    <progress id="progress" max="100" value="@progress"></progress>
+    <progress id="progress" max="100" value="@Progress"></progress>
     <p id="status">@Status()</p>
-    <p><button id="clicks" @onclick="() => clicks.Value++">Clicked @clicks times</button></p>
+    <p><button id="clicks" @onclick="Clicks++">Clicked @Clicks times</button></p>
 
     <h2>State, objects and streams</h2>
     <p>
-        <button id="runs" @onclick="() => _ = RunsAsync()">Counts started</button>
-        <button id="stats" @onclick="() => _ = StatsAsync()">Stats for 1–100</button>
-        <button id="stream" @onclick="() => _ = StreamAsync()">First 10 primes from 1,000</button>
+        <button id="runs" @onclick="RunsAsync()">Counts started</button>
+        <button id="stats" @onclick="StatsAsync()">Stats for 1–100</button>
+        <button id="stream" @onclick="StreamAsync()">First 10 primes from 1,000</button>
     </p>
-    <p id="result">@result</p>
+    <p id="result">@Result</p>
 
     <h2>A pool of workers</h2>
-    <p><button id="parallel" @onclick="() => _ = ParallelAsync()">Count to 4,000,000 in 8 parallel parts</button></p>
-    <p id="pool">@pool</p>
+    <p><button id="parallel" @onclick="ParallelAsync()">Count to 4,000,000 in 8 parallel parts</button></p>
+    <p id="pool">@Pool</p>
 </main>
 
 @using Workers.Contracts
@@ -29,40 +29,40 @@
 @inject IPrimeMath Math
 
 @code {
-    private readonly Signal<int> limit = new(0);
-    private readonly Signal<int> progress = new(0);
-    private readonly Signal<int> clicks = new(0);
-    private readonly Signal<string> result = new("");
-    private readonly Signal<string> pool = new("");
+    [Reactive] private partial int Limit { get; set; }
+    [Reactive] private partial int Progress { get; set; }
+    [Reactive] private partial int Clicks { get; set; }
+    [Reactive("")] private partial string Result { get; set; }
+    [Reactive("")] private partial string Pool { get; set; }
     private Resource<int> primes = null!;
 
     partial void OnInit()
     {
         // Changing the limit cancels a running count; 0 means "not counting". The worker stops at its next
         // Worker.YieldAsync and keeps its state.
-        var report = NetWasm.UI.Workers.Worker.Progress<int>(p => progress.Value = p);
-        primes = Resource.Create(() => limit.Value == 0 ? (int?)null : limit.Value, (n, ct) => Primes.CountAsync(n, report, ct));
+        var report = NetWasm.UI.Workers.Worker.Progress<int>(p => Progress = p);
+        primes = Resource.Create(() => Limit == 0 ? (int?)null : Limit, (n, ct) => Primes.CountAsync(n, report, ct));
     }
 
     private void Count(int n)
     {
-        progress.Value = 0;
-        limit.Value = n;
+        Progress = 0;
+        Limit = n;
     }
 
     private string Status() =>
-        limit.Value == 0 ? "Idle."
-        : primes.Loading ? "Counting to " + limit.Value.ToString() + "…"
+        Limit == 0 ? "Idle."
+        : primes.Loading ? "Counting to " + Limit + "…"
         : primes.Error is { } e ? "Failed: " + e.Message
-        : primes.Latest.ToString() + " primes up to " + limit.Value.ToString() + ".";
+        : primes.Latest + " primes up to " + Limit + ".";
 
     private async Task RunsAsync() =>
-        result.Value = (await Primes.RunsAsync()).ToString() + " counts started.";
+        Result = await Primes.RunsAsync() + " counts started.";
 
     private async Task StatsAsync()
     {
         var stats = await Primes.StatsAsync(new PrimeRange { From = 1, To = 100 });
-        result.Value = stats.Count.ToString() + " primes, largest " + stats.Largest.ToString() + ", " + stats.TwinPairs.ToString() + " twin pairs.";
+        Result = stats.Count + " primes, largest " + stats.Largest + ", " + stats.TwinPairs + " twin pairs.";
     }
 
     private async Task StreamAsync()
@@ -77,17 +77,17 @@
             }
         }
 
-        result.Value = string.Join(", ", found);
+        Result = string.Join(", ", found);
     }
 
     private async Task ParallelAsync()
     {
-        const int Limit = 4_000_000, Parts = 8;
-        pool.Value = "Counting…";
+        const int Max = 4_000_000, Parts = 8;
+        Pool = "Counting…";
         var parts = new Task<int>[Parts];
         for (var i = 0; i < Parts; i++)
         {
-            parts[i] = Math.CountRangeAsync(i * (Limit / Parts), (i + 1) * (Limit / Parts) + (i == Parts - 1 ? 1 : 0));
+            parts[i] = Math.CountRangeAsync(i * (Max / Parts), (i + 1) * (Max / Parts) + (i == Parts - 1 ? 1 : 0));
         }
 
         var counts = await Task.WhenAll(parts);
@@ -97,6 +97,6 @@
             total += c;
         }
 
-        pool.Value = total.ToString() + " primes up to " + Limit.ToString() + ".";
+        Pool = total + " primes up to " + Max + ".";
     }
 }

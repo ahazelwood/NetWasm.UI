@@ -14,7 +14,7 @@ namespace NetWasm.UI.Generator;
 /// error on the template line. Strings, and types not listed here, keep the text as it is. Only with
 /// <c>NetWasmUIModelBinding</c> on: without it no template needs the compilation, and every literal is a string.
 /// </summary>
-internal sealed class LiteralType
+internal sealed class LiteralType : System.IEquatable<LiteralType>
 {
     private readonly SpecialType special;
     private readonly string? enumType;
@@ -27,6 +27,14 @@ internal sealed class LiteralType
         this.enumType = enumType;
         this.members = members;
     }
+
+    public bool Equals(LiteralType? other) =>
+        other is not null && special == other.special && Name == other.Name && enumType == other.enumType
+        && (members is null ? other.members is null : other.members is not null && members.SequenceEqual(other.members));
+
+    public override bool Equals(object? obj) => Equals(obj as LiteralType);
+
+    public override int GetHashCode() => Name.GetHashCode();
 
     /// <summary>The type as the error messages name it: <c>int</c>, <c>bool</c>, <c>Shade</c>.</summary>
     public string Name { get; }

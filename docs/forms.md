@@ -314,8 +314,8 @@ project. It is opt-in for now:
 </PropertyGroup>
 ```
 
-Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it always did, and an
-`@bind:` option is an error that names the property. The C# binders above work either way.
+Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field, or a `[Reactive]` property of
+type `string` or `bool`, and an `@bind:` option is an error that names the property. The C# binders above work either way.
 
 With it, `@bind` picks the binder from the element and the overload from the bound value:
 
