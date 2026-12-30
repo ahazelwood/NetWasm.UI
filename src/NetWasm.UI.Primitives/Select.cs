@@ -75,6 +75,7 @@ public sealed class Select : Component
             _ = state.Open.Value;
             state.Listbox.ForgetTexts();
         });
+        _ = new Effect(() => state.Listbox.MarkActive(state.Listbox.Active(state.Value.Value)));
 
         return Div(
             Attr("data-state", state.DataState),
@@ -326,9 +327,9 @@ public sealed class SelectItem : Component
         item.Element = Div(
             Attr("role", "option"),
             Attr("aria-selected", () => Selected() ? "true" : "false"),
-            Attr("tabindex", () => list.Active(state.Value.Value) == item ? "0" : "-1"),
+            Attr("tabindex", () => item.IsActive.Value ? "0" : "-1"),
             Attr("data-state", () => Selected() ? "checked" : "unchecked"),
-            Attr("data-highlighted", () => state.Open.Value && list.Active(state.Value.Value) == item ? "" : null),
+            Attr("data-highlighted", () => state.Open.Value && item.IsActive.Value ? "" : null),
             Attr("aria-disabled", () => item.IsDisabled ? "true" : null),
             Attr("data-disabled", () => item.IsDisabled ? "" : null),
             Splat(Attributes),
