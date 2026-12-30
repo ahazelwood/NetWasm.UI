@@ -25,9 +25,13 @@ const PAGES = "nwui.pages";
 const PAGE_EXTENSION = ".nwuipage";
 const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
 const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
+const FILES_META = /<meta name="nwui-files" content="[^"]*">/g;
 const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
 // The version folder in a URL this script wrote before: after a quote or a slash.
 const VERSIONED_URL = /(["'/])v\/[0-9a-f]{16}\//g;
+const PRERENDERED = /<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g;
+const MARKED = "v/nwui.current/";
+const MARKED_URL = /v\/nwui\.current\/((?:(?!v\/nwui\.current\/)[^"\s?#<>])*)/g;
 const DAY = 24 * 60 * 60 * 1000;
 
 class PublishError extends Error {}
@@ -201,6 +205,19 @@ function versionName(name, now) {
   return name;
 }
 
+function decode(path) {
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
+// Whether `text` is one of the files, maybe with what follows an address in a style or a srcset: its characters can also be
+// in a file's name.
+function startsWithFile(text, files) {
+  for (let end = text.length; end > 0; end--) {
+    if ((end === text.length || /['(),&]/.test(text[end])) && files.has(decode(text.slice(0, end)))) return true;
+  }
+  return false;
+}
+
 // ---- the list of versions: the current one, then each kept one with the date it ends, each with its name if it has one ----
 
 function readList(dir) {
@@ -276,7 +293,7 @@ function keptVersions(a, dir, current, now) {
 }
 
 // What a page or script was before this script changed it.
-const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").replace(VERSIONED_URL, "$1");
+const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").replace(FILES_META, "").replace(VERSIONED_URL, "$1");
 
 // ---- publish ----
 
@@ -288,7 +305,12 @@ function publish(a, dir) {
   const now = a.today ? Date.parse(a.today) : Date.now();
   const name = versionName(text(a.name), now);
   const all = filesIn(dir, generated);
-  const pages = new Map(all.filter(isPage).map(p => [p, unversioned(readFileSync(join(dir, p), "utf8"))]));
+  const pages = new Map(all.filter(isPage).map(p => {
+    const html = readFileSync(join(dir, p), "utf8");
+    // Prerendered content has addresses of listed files (Html.Asset), which no tag here tells apart: marked, and given the new
+    // version at the end.
+    return [p, unversioned(a.from ? html.replace(PRERENDERED, m => m.replaceAll(`v/${a.from}/`, MARKED)) : html)];
+  }));
   const mainPage = text(a.html) === "" ? "index.html" : relative(dir, resolve(dir, a.html)).split(sep).join("/");
   const main = pages.get(mainPage);
   const root = normalizeBase(main === undefined ? "" : documentBase(main) || text(a.base)) + "/";
@@ -313,10 +335,13 @@ function publish(a, dir) {
       return ref;
     });
   }
+  const listed = [];
+  const names = new Set(all);
   for (const item of a.include) {
     const path = item.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-    const files = all.filter(f => f === path || f.startsWith(path + "/"));
+    const files = names.has(path) ? [path] : all.filter(f => f.startsWith(path + "/"));
     if (files.length === 0) throw new PublishError(`NetWasmUIVersionedFile '${item}' names no file or folder of the published site.`);
+    listed.push(encodePath(path));
     files.forEach(add);
   }
 
@@ -399,7 +424,9 @@ function publish(a, dir) {
       const bare = /^<script/i.test(tag) && attribute(tag, "src") === null;
       return bare && to !== ref && to.startsWith("v/") ? "./" + to : to;
     });
-    if (name !== "") after = addName(after, name);
+    if (a.from) after = after.replace(MARKED_URL, (_, to) => (startsWithFile(to, versioned) ? `v/${version}/${to}` : to));
+    if (listed.length > 0) after = addMeta(after, "nwui-files", `v/${version}/ ${listed.join(" ")}`, "where its files are (~/ and Html.Asset)");
+    if (name !== "") after = addMeta(after, "nwui-version", name, "the version's name (AppVersion.Name)");
     if (first && !a["no-recover"]) after = addRecovery(after, first, root, folder, version);
     write(join(dir, path), after);
   }
@@ -449,10 +476,10 @@ function hash(dir, versioned, page) {
 }
 
 // In the page and not in the version's folder: publishing the same files with another name must not change that folder.
-function addName(html, name) {
-  const meta = `<meta name="nwui-version" content="${name}">`;
+function addMeta(html, name, content, what) {
+  const meta = `<meta name="${name}" content="${content}">`;
   const at = html.search(/<\/head\s*>/i);
-  if (at < 0) warn("a page has no </head>, so it can't carry the version's name (AppVersion.Name).");
+  if (at < 0) warn("a page has no </head>, so it can't carry " + what + ".");
   return at < 0 ? html : html.slice(0, at) + meta + html.slice(at);
 }
 
@@ -508,7 +535,7 @@ function publishFiles(a, dir) {
 
     // From the last publish too: it belongs to the app that is there.
     const hydrate = join(current, HYDRATE_FILE);
-    publish({ ...a, hydrate: false, hydrateScript: existsSync(hydrate) ? readFileSync(hydrate, "utf8") : "" }, dir);
+    publish({ ...a, from: list.current, hydrate: false, hydrateScript: existsSync(hydrate) ? readFileSync(hydrate, "utf8") : "" }, dir);
     console.log(changed.length === 0 ? "NetWasm.UI versions: no file changed." : `NetWasm.UI versions: changed ${changed.join(", ")}.`);
   } catch (e) {
     // It was empty or not there, so all of it is from this run.

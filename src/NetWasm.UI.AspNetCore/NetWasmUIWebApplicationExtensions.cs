@@ -176,6 +176,7 @@ public static class NetWasmUIWebApplicationExtensions
             {
                 Path = context.Request.Path.Value + context.Request.QueryString.Value,
                 BasePath = context.Request.PathBase.HasValue ? context.Request.PathBase.Value : null,
+                Page = page.Html,
                 Services = services?.Invoke(context),
                 QueueTimeout = admission!.QueueTimeout,
             };

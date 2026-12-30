@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost, IAssetHost
 {
     public sealed class FakeNode
     {
@@ -307,6 +307,12 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
             }
         }
     }
+
+    private readonly AssetUrls assets = new("/");
+
+    string IAssetHost.Asset(string path) => assets.Asset(path);
+
+    string IAssetHost.AssetSet(string set) => assets.AssetSet(set);
 
     string IVersionHost.CurrentVersion() => Version;
 

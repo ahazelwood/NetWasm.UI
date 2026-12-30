@@ -215,7 +215,9 @@ no resource is loading, or until `Timeout` (default 2 s) has passed:
   `InjectIntoPage` returns the page unchanged, so the browser renders it as a plain client page.
   `MapNetWasmUI` does not use this gate; see [Concurrent renders](#concurrent-renders).
 - For an app served under a path, set `BasePath` to the base path the browser passes to
-  `Router.Install`.
+  `Router.Install`. If your `index.html` has a `<base>` with a path of its own, that path is `BasePath` too.
+- For an app that uses `~/` or `Asset` with [versioned files](deployment.md#images-and-other-files-in-templates), set `Page` to
+  `indexHtml`, so both renders give the same addresses.
 
 `InjectIntoPage` writes `result.Html` into the mount element and marks it `data-nwui-hydrate`.
 Before `</body>`, it adds a small inline script that hydrates the page, and the data as

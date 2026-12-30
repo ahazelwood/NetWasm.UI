@@ -1,0 +1,18 @@
+@* Every form of an address from the app's root (AssetUrlTests). *@
+<div>
+    <img src="~/flags/@(Code.Value).svg" alt="">
+    <img srcset="~/images/a.png 1x, ~/images/b.png 2x" alt="">
+    <img @attributes="More" src="~/images/c.png" alt="">
+    <svg><use href="~/images/icons.svg#x"></use></svg>
+    <ul>
+        @foreach (var code in Codes) {
+            <li title="~/images"><img src="~/flags/@(code).svg" alt=""></li>
+        }
+    </ul>
+</div>
+
+@code {
+    public Signal<string> Code { get; } = new("da");
+    public Signal<IReadOnlyList<string>> Codes { get; } = new(new[] { "sv" });
+    private Content[] More => [Class("wide")];
+}

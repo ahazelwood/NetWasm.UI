@@ -67,6 +67,7 @@ Each row shows template syntax and the C# it compiles to.
 |---|---|
 | `@name`, `@a.b(c)[0]`, `@(x + 1)` | reactive text `Text(() => expr)`; a `Signal`/`Computed` prints (and tracks) its value. A `Node`, component or other content prints its type name here; insert it with `@render(expr)` |
 | `class="a @b"`, `title="@x"` | static `Attr`, or reactive `Attr(name, () => …)` when it contains `@`; a `bool` value is written `"true"`/`"false"` (for `aria-*` and `data-*`) |
+| `src="~/images/logo.svg"` | the address from the app's root, `Attr("src", Asset("~/images/logo.svg"))`; also in `srcset`, `poster` and a few others. See [Images and other files in templates](deployment.md#images-and-other-files-in-templates) |
 | `disabled="@cond"` (also `checked`, `hidden`, `readonly`, `required`, `selected`, `multiple`, `autofocus`, `open`, `inert`, `novalidate`, `formnovalidate`, `default`, `playsinline`, `nomodule`) | toggled attribute / `checked` property |
 | `value="…"` | the `value` property (`Value(...)`) |
 | `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error, and so is a number that is no character, such as `&#0;`; `&#128;` to `&#159;` are the Windows-1252 characters browsers show) |

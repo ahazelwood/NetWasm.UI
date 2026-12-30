@@ -100,6 +100,7 @@ to every instance. The instances share it.
 | `nwui.keep` | Kept pages and content: `Route.KeepAlive`, `Html.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
 | `nwui.time` | The user's time zone: `UserTime` | `time.mjs` (`$(NetWasmUITimeModulePath)`) | |
 | `nwui.version` | `AppVersion` | `version.mjs` (`$(NetWasmUIVersionModulePath)`) | It finds the running version in its own URL, `…/v/<version>/browser/version.mjs`; anywhere else there is none. |
+| `nwui.assets` | `Html.Asset`, `~/` in a template | `assets.mjs` (`$(NetWasmUIAssetsModulePath)`) | The path the app is served under comes from the page's `<base href>`, or else from the module's own URL, `…/browser/assets.mjs`; anywhere else it is `/`. |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
 declaration, the build stops with `NWSDK108`:
@@ -123,6 +124,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.keep" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.time" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.version" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.assets" HostSupplied="true" />
 ```
 
 Then import them once on the page and pass them to `open()`:
@@ -146,6 +148,7 @@ import * as formreset from "/nwui/formreset.mjs";
 import * as keep from "/nwui/keep.mjs";
 import * as time from "/nwui/time.mjs";
 import * as version from "/nwui/version.mjs";
+import * as assets from "/nwui/assets.mjs";
 
 const app = await open({
   modules: {
@@ -168,6 +171,7 @@ const app = await open({
     "nwui.keep": keep,
     "nwui.time": time,
     "nwui.version": version,
+    "nwui.assets": assets,
   },
 });
 ```

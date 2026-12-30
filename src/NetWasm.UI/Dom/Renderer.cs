@@ -648,6 +648,13 @@ public static class Renderer
     /// </summary>
     internal static IVersionHost? VersionHost => host as IVersionHost;
 
+    /// <summary>The host that knows where the app's files are (see <see cref="IAssetHost"/>).</summary>
+    internal static IAssetHost AssetHost => AsAssetHost(host);
+
+    // Before the app starts there is no host, and a guess would be wrong.
+    internal static IAssetHost AsAssetHost(IDomHost? host) => host as IAssetHost
+        ?? throw new InvalidOperationException("The app has not started, so where its files are is not known yet. Call Asset in a component's Build.");
+
     private static void RefuseReadWhileBuilding()
     {
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
