@@ -11,8 +11,14 @@ function baseUri() {
   return globalThis.document?.baseURI ?? globalThis.location?.href;
 }
 
+// An app with versioned files (NetWasmUIVersionedFiles) has its workers beside this module, in v/<version>/browser/, not at
+// the path below the page's base that others use.
+const versioned = /^.*\/v\/[0-9a-f]{16}\/(?=browser\/[^/]*$)/.exec(import.meta.url)?.[0];
+
 function clientUrl(name) {
-  return name.endsWith(".mjs") ? name : `browser/workers/${name}/${name}.worker-client.mjs`;
+  return name.endsWith(".mjs")
+    ? new URL(name, baseUri()).href
+    : new URL(`browser/workers/${name}/${name}.worker-client.mjs`, versioned ?? baseUri()).href;
 }
 
 function deliver({ arguments: args }) {
@@ -33,7 +39,7 @@ function client(handle) {
       // Prerendering (Node) or another host without Web Workers: the call stays pending, like a load in progress.
       return new Promise(() => {});
     }
-    w.client = import(new URL(clientUrl(w.name), baseUri()).href)
+    w.client = import(clientUrl(w.name))
       .then(m => m.createWorker({ onNotification: deliver }));
     w.client.catch(() => { if (workers.get(handle) === w) w.client = null; });
   }

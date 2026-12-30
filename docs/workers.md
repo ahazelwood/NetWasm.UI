@@ -310,5 +310,6 @@ called. Publish and host the app as usual. The Content Security Policy in
 [Security](security.md#content-security-policy) already allows workers: without `worker-src`,
 workers fall back to `script-src`.
 
-Deploy the app and its workers from the same build. The file names don't change between builds, so have
-browsers revalidate the workers' files as well as the app's; see [Caching](deployment.md#caching).
+Deploy the app and its workers from the same build. With [versioned files](deployment.md#versioned-files), workers
+are in the version's folder, so an app never gets a worker of another build. Without them, the file names don't change between
+builds, so have browsers revalidate the workers' files as well as the app's; see [Caching](deployment.md#caching).

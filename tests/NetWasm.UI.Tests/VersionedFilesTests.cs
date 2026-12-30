@@ -1,0 +1,252 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// Versioned files (NetWasmUIVersionedFiles): build/versions.mjs and its targets on the files a small published app has.
+/// </summary>
+public sealed class VersionedFilesTests : IDisposable
+{
+    private const string Page = """
+        <!DOCTYPE html>
+        <html><head><title>Shop</title>
+        <!-- <link rel="stylesheet" href="old.css"> -->
+        <link rel="stylesheet" href="app.css?x=1">
+        <link rel="canonical" href="/about">
+        <link rel="icon" href="/icon.svg">
+        <script src="https://example.com/lib.js"></script>
+        </head><body><div id="app"></div>
+        <a href="/private/plan.pdf">Plan</a>
+        <script type="module" src="app.mjs"></script></body></html>
+        """;
+
+    private readonly string root = Directory.CreateTempSubdirectory("nwui versions-").FullName;
+
+    public void Dispose() => Directory.Delete(root, true);
+
+    private void App(string dir, string wasm = "one", string page = Page)
+    {
+        Write(dir + "/index.html", page);
+        Write(dir + "/app.mjs", "import { open } from \"/browser/Shop.mjs\";\nimport './part.js';\nawait open();\n");
+        Write(dir + "/part.js", "export const u = new URL('./shape.svg', import.meta.url);\n");
+        Write(dir + "/shape.svg", "<svg/>");
+        Write(dir + "/icon.svg", "<svg id='i'/>");
+        Write(dir + "/app.css", "@import \"/base.css\"; a { background: url(img/back.png) } b { background: url(data:x) }");
+        Write(dir + "/app.css.br", "compressed");
+        Write(dir + "/base.css", "p {}");
+        Write(dir + "/img/back.png", "png");
+        Write(dir + "/private/plan.pdf", "secret");
+        Write(dir + "/browser/Shop.mjs", "import './netwasm.page.mjs';");
+        Write(dir + "/browser/Shop.wasm", wasm);
+        Write(dir + "/browser/deployment.json", "{}");
+    }
+
+    private string Publish(string dir, params string[] more)
+    {
+        var (code, output) = Versions(["--dir", Full(dir), .. more]);
+        Assert.True(code == 0, output);
+        return Lines(dir)[0];
+    }
+
+    private void Fails(string message, params string[] args)
+    {
+        var (code, output) = Versions(args);
+        Assert.NotEqual(0, code);
+        Assert.Contains("NetWasm.UI versions error: ", output);
+        Assert.Contains(message, output);
+    }
+
+    [Fact]
+    public void Files_the_page_loads_move_to_the_version_and_the_rest_stays()
+    {
+        App("site");
+        var v = Publish("site");
+
+        Assert.Matches("^[0-9a-f]{16}$", v);
+        Assert.False(Directory.Exists(Full("site/browser")));
+        foreach (var file in new[] { "browser/Shop.wasm", "app.mjs", "part.js", "shape.svg", "icon.svg", "app.css", "base.css", "img/back.png" })
+        {
+            Assert.True(File.Exists(Full($"site/v/{v}/{file}")), file);
+        }
+
+        // Its path protects this one: it has no second address. The page's own files keep theirs.
+        Assert.False(Directory.Exists(Full($"site/v/{v}/private")));
+        Assert.False(File.Exists(Full($"site/v/{v}/index.html")));
+        Assert.True(File.Exists(Full("site/icon.svg")));
+
+        var page = Read("site/index.html");
+        Assert.Contains($"<link rel=\"stylesheet\" href=\"v/{v}/app.css?x=1\">", page);
+        Assert.Contains($"<link rel=\"icon\" href=\"/v/{v}/icon.svg\">", page);
+        Assert.Contains($"<script type=\"module\" src=\"v/{v}/app.mjs\"></script>", page);
+        Assert.Contains("<!-- <link rel=\"stylesheet\" href=\"old.css\"> -->", page);
+        Assert.Contains("<link rel=\"canonical\" href=\"/about\">", page);
+        Assert.Contains("<script src=\"https://example.com/lib.js\"></script>", page);
+        Assert.Contains($"<script type=\"module\"", page);
+
+        Assert.Contains("from \"./browser/Shop.mjs\"", Read($"site/v/{v}/app.mjs"));
+        Assert.Contains($"from \"/v/{v}/browser/Shop.mjs\"", Read("site/app.mjs"));
+        Assert.Contains("import './part.js'", Read("site/app.mjs"));
+        Assert.Contains("@import \"./base.css\"; a { background: url(img/back.png) } b { background: url(data:x) }", Read($"site/v/{v}/app.css"));
+        // Compressed from the file as it was, and the version's copy differs from it.
+        Assert.False(File.Exists(Full($"site/v/{v}/app.css.br")));
+        Assert.True(File.Exists(Full("site/app.css.br")));
+    }
+
+    [Fact]
+    public void The_same_app_gives_the_same_version_also_when_published_again_over_the_last_one()
+    {
+        App("a");
+        App("b");
+        var v = Publish("a");
+        Assert.Equal(v, Publish("b"));
+        var page = Read("a/index.html");
+
+        // What an incremental publish does: browser/ is written again, and the rewritten files are newer, so they stay.
+        Directory.CreateDirectory(Full("a/browser"));
+        foreach (var file in Directory.GetFiles(Full($"a/v/{v}/browser")))
+        {
+            File.Copy(file, Path.Combine(Full("a/browser"), Path.GetFileName(file)));
+        }
+
+        Assert.Equal(v, Publish("a"));
+        Assert.Equal(page, Read("a/index.html"));
+
+        App("c", wasm: "two");
+        App("d", page: Page.Replace("Shop", "Store"));
+        Assert.Equal(3, new[] { v, Publish("c"), Publish("d") }.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("/shop/", "/browser/Shop.mjs", false)]
+    [InlineData("/shop/", "/shop/browser/Shop.mjs", true)]
+    [InlineData("/shop/", "./browser/Shop.mjs", true)]
+    public void A_site_below_the_root_is_followed_from_its_base(string basePath, string import, bool found)
+    {
+        App("site", page: Page.Replace("<title>", $"<base href=\"{basePath}\"><title>").Replace("\"/icon.svg\"", "\"/shop/icon.svg\""));
+        Write("site/app.mjs", $"import \"{import}\";");
+        var v = Publish("site");
+
+        Assert.Contains($"href=\"/shop/v/{v}/icon.svg\"", Read("site/index.html"));
+        Assert.Contains($"src=\"v/{v}/app.mjs\"", Read("site/index.html"));
+        Assert.Equal(found, Read("site/app.mjs").Contains($"v/{v}/browser/Shop.mjs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_page_in_a_folder_and_an_inline_module_get_the_right_URLs()
+    {
+        App("site");
+        Write("site/help/index.html", "<html><head><link rel=stylesheet href=../app.css></head><body><script type=\"module\">import { open } from \"../browser/Shop.mjs\"; open();</script></body></html>");
+        var v = Publish("site");
+
+        var page = Read("site/help/index.html");
+        Assert.Contains($"href=\"../v/{v}/app.css\"", page);
+        Assert.Contains($"from \"../v/{v}/browser/Shop.mjs\"", page);
+    }
+
+    [Fact]
+    public void What_a_script_finds_as_it_runs_needs_an_item_and_a_warning_says_so()
+    {
+        App("site");
+        Write("site/part.js", "export const load = name => import(`./lang/${name}.js`);\nexport const wasm = \"/browser/Shop.wasm\";\n");
+        Write("site/lang/da.js", "export default 1;");
+        var (code, output) = Versions(["--dir", Full("site")]);
+        Assert.True(code == 0, output);
+        Assert.Contains("NetWasm.UI versions warning: part.js loads a file whose name is only known when it runs", output);
+        Assert.Contains("NetWasm.UI versions warning: part.js has a URL below browser/", output);
+
+        App("again");
+        Write("again/lang/da.js", "export default 1;");
+        var v = Publish("again", "--include", "lang");
+        Assert.True(File.Exists(Full($"again/v/{v}/lang/da.js")));
+        App("wrong");
+        Fails("names no file or folder", "--dir", Full("wrong"), "--include", "../wrong");
+    }
+
+    [Fact]
+    public void A_folder_v_of_the_app_or_no_app_is_an_error_that_changes_nothing()
+    {
+        App("site");
+        Write("site/v/mine.txt", "x");
+        Fails("a folder 'v' of its own", "--dir", Full("site"));
+        Assert.Equal(Page, Read("site/index.html"));
+        Assert.True(Directory.Exists(Full("site/browser")));
+
+        App("sealed", page: Page.Replace("src=\"app.mjs\"", "src=\"app.mjs\" integrity=\"sha256-x\""));
+        Fails("has an integrity attribute", "--dir", Full("sealed"));
+        Assert.True(Directory.Exists(Full("sealed/browser")));
+
+        Write("empty/index.html", Page);
+        Fails("no app in", "--dir", Full("empty"));
+    }
+
+    [Fact]
+    public void The_targets_publish()
+    {
+        var build = Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build");
+        Write("client/Shop.csproj", $"""
+            <Project DefaultTargets="Publish">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
+              </PropertyGroup>
+              <ItemGroup><NetWasmUIVersionedFile Include="private" /></ItemGroup>
+              <Target Name="NetWasmUIInjectPreloads" />
+              <Target Name="Publish" />
+              <Target Name="Show" AfterTargets="NetWasmUIVersionFiles">
+                <Message Importance="high" Text="published [$(NetWasmUIVersion)]" />
+              </Target>
+              <Import Project="{Path.Combine(build, "NetWasm.UI.Versions.targets")}" />
+            </Project>
+            """);
+        App("client/out 1");
+        var (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 1/"]);
+        Assert.True(code == 0, output);
+        var one = Lines("client/out 1")[0];
+        Assert.Contains($"published [{one}]", output);
+        Assert.True(File.Exists(Full($"client/out 1/v/{one}/private/plan.pdf")));
+    }
+
+    private string Full(string path) => Path.GetFullPath(Path.Combine(root, path));
+
+    private string Read(string path) => File.ReadAllText(Full(path));
+
+    private string[] Lines(string dir) => File.ReadAllLines(Full(dir + "/nwui.version.txt"));
+
+    private void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Full(path))!);
+        File.WriteAllText(Full(path), text);
+    }
+
+    private static (int Code, string Output) Versions(string[] args) =>
+        Run("node", [Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), .. args]);
+
+    private static (int Code, string Output) Run(string file, string[] args)
+    {
+        var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        foreach (var a in args)
+        {
+            psi.ArgumentList.Add(a);
+        }
+
+        using var process = Process.Start(psi)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output + error.Result);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "NetWasm.UI.slnx")))
+        {
+            dir = dir.Parent!;
+        }
+
+        return dir.FullName;
+    }
+}

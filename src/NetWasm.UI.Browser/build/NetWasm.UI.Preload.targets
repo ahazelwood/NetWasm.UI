@@ -44,6 +44,9 @@
                       Lines="$(_NwUiHtml.TrimEnd())" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
+  <!-- Opt-in versioned files (NetWasmUIVersionedFiles=true), after the preload links and before prerendering. -->
+  <Import Project="$(MSBuildThisFileDirectory)NetWasm.UI.Versions.targets" />
+
   <!-- Library stylesheets: links every stylesheet NwUiAsset of the app's libraries (NwUi.targets) from index.html,
        between nwui:assets markers placed before the page's first stylesheet so the app's own CSS wins. The build
        writes the linked page under obj and serves it in place of index.html, so dotnet run, publish and prerendering

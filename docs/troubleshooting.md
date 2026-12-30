@@ -34,9 +34,9 @@ the app.
 
 ## The browser shows old code after a change
 
-The dev server sends `Cache-Control: no-cache`, so a normal reload is enough. Other servers may
-cache `browser/*.wasm`, because NetWasm file names do not change between builds. See
-[Caching](deployment.md#caching).
+The dev server sends `Cache-Control: no-cache`, so a normal reload is enough. Other servers may let browsers
+keep `browser/*.wasm`, whose name does not change between builds. Publish with
+[versioned files](deployment.md#versioned-files), and have the pages sent with `Cache-Control: no-cache`.
 
 If a worker call fails with "A value between the app and a worker can't be read: they may be from
 different builds", the browser has an old file of the app or of the worker.

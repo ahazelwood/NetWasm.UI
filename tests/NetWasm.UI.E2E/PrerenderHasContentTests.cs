@@ -22,6 +22,7 @@ public sealed class PrerenderHasContentTests
         var dir = Directory.CreateTempSubdirectory("nwui-prerender-").FullName;
         try
         {
+            File.Copy(Path.Combine(root, "src", "NetWasm.UI.Browser", "build", "pages.mjs"), Path.Combine(dir, "pages.mjs"));   // which it imports
             File.WriteAllText(Path.Combine(dir, "host.mjs"), source[..entry] + "\nexport { createPrerenderHost };\n");
             File.WriteAllText(
                 Path.Combine(dir, "cases.json"),

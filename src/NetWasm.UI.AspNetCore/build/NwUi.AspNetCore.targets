@@ -34,7 +34,7 @@
       <_NwUiServerOutputDir>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(OutDir)))</_NwUiServerOutputDir>
       <!-- How many files and folders are in a folder the project chose, unless it is a client an earlier build published. -->
       <_NwUiClientDirContent>0+0</_NwUiClientDirContent>
-      <_NwUiClientDirContent Condition="'$(_NwUiClientDir)' != '$(_NwUiDefaultClientDir)' and Exists('$(_NwUiClientDir)') and !Exists('$(_NwUiClientDir)browser/deployment.json')">$([System.IO.Directory]::GetFiles($(_NwUiClientDir)).Length)+$([System.IO.Directory]::GetDirectories($(_NwUiClientDir)).Length)</_NwUiClientDirContent>
+      <_NwUiClientDirContent Condition="'$(_NwUiClientDir)' != '$(_NwUiDefaultClientDir)' and Exists('$(_NwUiClientDir)') and !Exists('$(_NwUiClientDir)browser/deployment.json') and !Exists('$(_NwUiClientDir)nwui.version.txt')">$([System.IO.Directory]::GetFiles($(_NwUiClientDir)).Length)+$([System.IO.Directory]::GetDirectories($(_NwUiClientDir)).Length)</_NwUiClientDirContent>
     </PropertyGroup>
     <Error Condition="!Exists('$(_NwUiClientProject)')" Text="NetWasmUIClientProject '$(NetWasmUIClientProject)' does not exist." />
     <!-- The folder is deleted next, so a mistyped path must not reach a project, the server's output or anyone's files. -->

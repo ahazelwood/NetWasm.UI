@@ -96,6 +96,7 @@ public sealed class PrerenderHostTests : IDisposable
         try
         {
             File.WriteAllText(Path.Combine(dir, "host.mjs"), source[..entry] + "\nexport { createPrerenderHost, serialize };\n");
+            File.Copy(Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build", "pages.mjs"), Path.Combine(dir, "pages.mjs"));
             File.WriteAllText(Path.Combine(dir, "batches.json"), JsonSerializer.Serialize(batches.Select(Convert.ToBase64String)));
             File.WriteAllText(Path.Combine(dir, "run.mjs"), """
                 import { readFileSync } from "node:fs";

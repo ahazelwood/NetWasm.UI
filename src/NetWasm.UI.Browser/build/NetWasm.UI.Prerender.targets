@@ -15,13 +15,14 @@
        NetWasmUIPrerenderShell            also writes the page without prerendered content, e.g. 404.html for an
                                           SPA fallback that must not show the home page first.
        NetWasmUIPrerenderExport           the [JSExport] that starts the app (default: start).
-       NetWasmUIPrerenderModule           the app module (default: browser/$(TargetName).mjs).
+       NetWasmUIPrerenderModule           the app module (default: browser/$(TargetName).mjs, in the version's folder with
+                                          NetWasmUIVersionedFiles).
        NetWasmUIPrerenderNode             the Node executable (default: NetWasm's bundled Node, else node).
        NetWasmUIPrerenderOption items     settings a package passes to its own code while pages prerender, e.g.
                                           <NetWasmUIPrerenderOption Include="my.package.flag" Value="true" />; read as
                                           globalThis.nwuiPrerender.options["my.package.flag"] (see prerender.mjs).
        A route that fails to render is reported as a warning and its page is left as it was. -->
-  <Target Name="NetWasmUIPrerender" AfterTargets="Publish" DependsOnTargets="NetWasmUIInjectPreloads"
+  <Target Name="NetWasmUIPrerender" AfterTargets="Publish" DependsOnTargets="NetWasmUIInjectPreloads;NetWasmUIVersionFiles"
           Condition="'$(NetWasmUIPrerender)' == 'true' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <ItemGroup>
       <NetWasmUIPrerenderRoute Include="$(NetWasmUIPrerenderRoutes)" Condition="'$(NetWasmUIPrerenderRoutes)' != ''" />
@@ -29,6 +30,7 @@
     <PropertyGroup>
       <NetWasmUIPrerenderHtml Condition="'$(NetWasmUIPrerenderHtml)' == ''">index.html</NetWasmUIPrerenderHtml>
       <NetWasmUIPrerenderExport Condition="'$(NetWasmUIPrerenderExport)' == ''">start</NetWasmUIPrerenderExport>
+      <NetWasmUIPrerenderModule Condition="'$(NetWasmUIPrerenderModule)' == '' and '$(NetWasmUIVersion)' != ''">v/$(NetWasmUIVersion)/browser/$(TargetName).mjs</NetWasmUIPrerenderModule>
       <NetWasmUIPrerenderModule Condition="'$(NetWasmUIPrerenderModule)' == ''">browser/$(TargetName).mjs</NetWasmUIPrerenderModule>
       <NetWasmUIPrerenderNode Condition="'$(NetWasmUIPrerenderNode)' == '' and '$(NetWasmRunNodeCommand)' != '' and Exists('$(NetWasmRunNodeCommand)')">$(NetWasmRunNodeCommand)</NetWasmUIPrerenderNode>
       <NetWasmUIPrerenderNode Condition="'$(NetWasmUIPrerenderNode)' == ''">node</NetWasmUIPrerenderNode>
@@ -38,6 +40,7 @@
       <_NwUiPrerenderArgs Condition="'$(NetWasmUIPrerenderBasePath)' != ''">$(_NwUiPrerenderArgs) --base &quot;$(NetWasmUIPrerenderBasePath)&quot;</_NwUiPrerenderArgs>
       <_NwUiPrerenderArgs Condition="'$(NetWasmUIPrerenderShell)' != ''">$(_NwUiPrerenderArgs) --shell &quot;$(NetWasmUIPrerenderShell)&quot;</_NwUiPrerenderArgs>
       <_NwUiPrerenderArgs Condition="'$(NetWasmUIHydrate)' == 'true'">$(_NwUiPrerenderArgs) --hydrate</_NwUiPrerenderArgs>
+      <_NwUiPrerenderArgs Condition="'$(NetWasmUIHydrate)' == 'true' and '$(NetWasmUIVersion)' != ''">$(_NwUiPrerenderArgs) --hydrate-file &quot;v/$(NetWasmUIVersion)/nwui.hydrate.js&quot;</_NwUiPrerenderArgs>
       <_NwUiPrerenderArgs Condition="'@(NetWasmUIPrerenderOption)' != ''">$(_NwUiPrerenderArgs) @(NetWasmUIPrerenderOption->'--option &quot;%(Identity)=%(Value)&quot;', ' ')</_NwUiPrerenderArgs>
     </PropertyGroup>
     <Exec Command="&quot;$(NetWasmUIPrerenderNode)&quot; &quot;$(MSBuildThisFileDirectory)prerender.mjs&quot; $(_NwUiPrerenderArgs)"
