@@ -401,7 +401,11 @@ row that changed, so adding a row to a list of 10,000 costs one row:
 - `Add`, `Insert`, `RemoveAt`, `Move` and setting an index each go to their own row: an insert
   builds one row, a removal disposes one, and a move moves one. No other key is compared.
 - `Sort`, `ReplaceAll`, `Clear`, and more changes in one update than the list has items are compared
-  once by key instead, as a plain list is.
+  once by key instead, as a plain list is. An item changed in place in such an update needs `Touch(index)`,
+  also when it was removed and inserted again.
+- Many inserts, removals or moves far from the end of a long list in one update are compared once too, as
+  each would shift the rows after it. An update that also inserts an item it removed, or has a `Touch(index)`, is
+  applied one by one as before, so those rows show what changed in them.
 - An item you change in place is not seen, unless it is reactive itself. Call `Touch(index)`, as
   `Signal.Touch()` does for a signal: that row binds or renders again.
 - Keep the type `SignalList<T>` up to the `@foreach` or `Each`, also in a component's parameter. Typed as
