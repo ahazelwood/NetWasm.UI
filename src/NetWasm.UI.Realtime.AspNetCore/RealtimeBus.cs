@@ -314,4 +314,15 @@ public abstract class RealtimeConnection
             return groups is not null && groups.Remove(group);
         }
     }
+
+    // Leaves all its groups, and returns them.
+    internal HashSet<string>? LeaveAll()
+    {
+        lock (gate)
+        {
+            var left = groups;
+            groups = null;
+            return left;
+        }
+    }
 }

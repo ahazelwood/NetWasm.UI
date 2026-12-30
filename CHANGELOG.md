@@ -160,6 +160,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   their number, and closing a long `Select` takes less.
 - Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
   number.
+- Realtime: a connection that closes is taken out of its own groups only. The server used to look through every group on
+  the node, so many connections closing at once took time that grew with the square of their number. A connection that
+  joins a group while it closes, or while other code takes it out of that group, no longer keeps getting its events.
 
 ### Fixed
 
