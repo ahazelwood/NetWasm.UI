@@ -465,11 +465,19 @@ new MenuItem {
 #line hidden
  = 
 #line 84 "/_/samples/Primitives/App.nwui"
-                                                    e => MenuLog.Value += "new "
+                                        global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-new") },
+(() => 
 #line 84 "/_/samples/Primitives/App.nwui"
-                                                                                   ChildContent
+                                                    MenuLog.Value += "new "
+#line hidden
+, false ? default(MenuItem)!
+#line 84 "/_/samples/Primitives/App.nwui"
+                                       .OnSelect
+#line hidden
+: null), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-new") },
+#line 84 "/_/samples/Primitives/App.nwui"
+                                                                              ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot("New") }, 
 #line (85,18)-(85,25) 5 "/_/samples/Primitives/App.nwui"
@@ -497,11 +505,19 @@ new MenuItem {
 #line hidden
  = 
 #line 86 "/_/samples/Primitives/App.nwui"
-                                                     e => MenuLog.Value += "save "
+                                         global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-save") },
+(() => 
 #line 86 "/_/samples/Primitives/App.nwui"
-                                                                                     ChildContent
+                                                     MenuLog.Value += "save "
+#line hidden
+, false ? default(MenuItem)!
+#line 86 "/_/samples/Primitives/App.nwui"
+                                        .OnSelect
+#line hidden
+: null), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-save") },
+#line 86 "/_/samples/Primitives/App.nwui"
+                                                                                ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot("Save") }, 
 #line (87,18)-(87,25) 5 "/_/samples/Primitives/App.nwui"
@@ -513,11 +529,19 @@ new MenuItem {
 #line hidden
  = 
 #line 87 "/_/samples/Primitives/App.nwui"
-                                                      e => MenuLog.Value += "share "
+                                          global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-share") },
+(() => 
 #line 87 "/_/samples/Primitives/App.nwui"
-                                                                                       ChildContent
+                                                      MenuLog.Value += "share "
+#line hidden
+, false ? default(MenuItem)!
+#line 87 "/_/samples/Primitives/App.nwui"
+                                         .OnSelect
+#line hidden
+: null), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "menu-share") },
+#line 87 "/_/samples/Primitives/App.nwui"
+                                                                                  ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot("Share") }, 
 #line (88,18)-(88,30) 5 "/_/samples/Primitives/App.nwui"
