@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -89,6 +89,15 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern bool EventCapsLockJs();
 
     bool ICapsLockHost.CapsLock() => EventCapsLockJs();
+
+    // Whether an input method composes text (keys.mjs). Only a template's :keys list reaches this call, so the build
+    // bundles the module into apps that have one only (see IKeyHost).
+    private const string KeysModule = "nwui.keys";
+
+    [JSImport("eventComposes", KeysModule)]
+    private static extern bool EventComposesJs();
+
+    bool IKeyHost.Composes() => EventComposesJs();
 
     // Whether an element holds a pointer (capture.mjs). Only Element.HasPointerCapture reaches this call, so the build
     // bundles the module into apps that ask only (see IPointerCaptureHost).

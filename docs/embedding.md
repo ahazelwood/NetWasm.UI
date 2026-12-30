@@ -91,6 +91,7 @@ to every instance. The instances share it.
 | `nwui.pointer` | `DomEvent.PointerId` | `pointer.mjs` (`$(NetWasmUIPointerModulePath)`) | |
 | `nwui.target` | `DomEvent.TargetMatches(…)`, `DomEvent.TargetAttribute(…)` | `target.mjs` (`$(NetWasmUITargetModulePath)`) | |
 | `nwui.capslock` | `DomEvent.CapsLock` | `capslock.mjs` (`$(NetWasmUICapsLockModulePath)`) | |
+| `nwui.keys` | `@onkeydown:keys` in a template | `keys.mjs` (`$(NetWasmUIKeysModulePath)`) | |
 | `nwui.capture` | `Element.HasPointerCapture(pointerId)` | `capture.mjs` (`$(NetWasmUICaptureModulePath)`) | |
 | `nwui.selection` | `Element.GetSelectionRange()` | `selection.mjs` (`$(NetWasmUISelectionModulePath)`) | |
 | `nwui.textselection` | `Element.GetTextSelection()`, `Element.SetTextSelection(…)`, `Html.SelectedText()` | `textselection.mjs` (`$(NetWasmUITextSelectionModulePath)`) | |
@@ -112,6 +113,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.pointer" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.target" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.capslock" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.keys" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.capture" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.selection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.textselection" HostSupplied="true" />
@@ -133,6 +135,7 @@ import * as eventdata from "/nwui/eventdata.mjs";
 import * as pointer from "/nwui/pointer.mjs";
 import * as target from "/nwui/target.mjs";
 import * as capslock from "/nwui/capslock.mjs";
+import * as keys from "/nwui/keys.mjs";
 import * as capture from "/nwui/capture.mjs";
 import * as selection from "/nwui/selection.mjs";
 import * as textselection from "/nwui/textselection.mjs";
@@ -153,6 +156,7 @@ const app = await open({
     "nwui.pointer": pointer,
     "nwui.target": target,
     "nwui.capslock": capslock,
+    "nwui.keys": keys,
     "nwui.capture": capture,
     "nwui.selection": selection,
     "nwui.textselection": textselection,
