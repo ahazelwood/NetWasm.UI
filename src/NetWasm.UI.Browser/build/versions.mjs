@@ -5,6 +5,8 @@
 //
 //   node versions.mjs --dir <publish dir> [--html index.html] [--base /app/] [--include <file or folder>]... [--hydrate]
 //                     [--no-recover] [--name 1.4.*]
+//                     [--previous <folder of the last publish> [--keep-days 14] [--keep-max 3]]
+//   node versions.mjs --dir <published folder> --rollback <version or its name>
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
 
@@ -16,11 +18,16 @@ import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from 
 const VERSION = /^[0-9a-f]{16}$/;
 const LIST_FILE = "nwui.version.txt";
 const RECOVER_FILE = "nwui.recover.js";
+// In a kept version's folder: the pages of that version, for a rollback. They have an extension of their own, a type that
+// MapNetWasmUI doesn't know and so never sends: a page the server protects by its path must not get a second address.
+const PAGES = "nwui.pages";
+const PAGE_EXTENSION = ".nwuipage";
 const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
 const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
 const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
 // The version folder in a URL this script wrote before: after a quote or a slash.
 const VERSIONED_URL = /(["'/])v\/[0-9a-f]{16}\//g;
+const DAY = 24 * 60 * 60 * 1000;
 
 class PublishError extends Error {}
 
@@ -173,6 +180,26 @@ function versionName(name, now) {
   return name;
 }
 
+// ---- the list of versions: the current one, then each kept one with the date it ends, each with its name if it has one ----
+
+function readList(dir) {
+  let lines;
+  try { lines = readFileSync(join(dir, LIST_FILE), "utf8").split(/\r?\n/); } catch { return null; }
+  const current = /^([0-9a-f]{16})(?: ([0-9A-Za-z._+-]+))?$/.exec(lines[0]);
+  if (!current) return null;
+  const kept = [];
+  for (const line of lines.slice(1)) {
+    const m = /^([0-9a-f]{16}) (\d{4}-\d{2}-\d{2})(?: ([0-9A-Za-z._+-]+))?$/.exec(line);
+    if (m && !kept.some(k => k.version === m[1])) kept.push({ version: m[1], ends: m[2], name: m[3] ?? "" });
+  }
+  return { current: current[1], name: current[2] ?? "", kept };
+}
+
+function writeList(dir, current, name, kept) {
+  const lines = [`${current} ${name}`, ...kept.map(k => `${k.version} ${k.ends} ${k.name}`)];
+  write(join(dir, LIST_FILE), lines.map(l => l.trimEnd()).join("\n") + "\n");
+}
+
 function versionFolders(dir) {
   const v = join(dir, "v");
   if (!existsSync(v)) return [];
@@ -182,6 +209,46 @@ function versionFolders(dir) {
     throw new PublishError(`the app has a folder 'v' of its own (v/${other}). Versioned files use that folder: rename yours.`);
   }
   return names;
+}
+
+const label = v => (v.name === "" ? v.version : `${v.version} (${v.name})`);
+const date = ms => new Date(ms).toISOString().slice(0, 10);
+
+function wholeNumber(value, name, fallback) {
+  if (text(value) === "") return fallback;
+  if (!/^\d{1,5}$/.test(text(value))) throw new PublishError(`${name} is '${text(value)}', which is not a whole number of 0 or more.`);
+  return Number(value);
+}
+
+// The versions of the previous publish that stay online, each with the folder it is in, newest first.
+function keptVersions(a, dir, current, now) {
+  if (text(a.previous) === "") return { kept: [], previous: null };
+  const previous = resolve(text(a.previous));
+  const inside = (x, y) => { const r = relative(x, y); return r === "" || !(r === ".." || r.startsWith(".." + sep) || resolve(r) === r); };
+  if (inside(dir, previous) || inside(previous, dir)) {
+    throw new PublishError(`the previous publish '${previous}' and the publish folder '${dir}' must be two separate folders.`);
+  }
+
+  const days = wholeNumber(a["keep-days"], "NetWasmUIKeepVersionsDays", 14);
+  const max = wholeNumber(a["keep-max"], "NetWasmUIKeepVersionsMax", 3);
+  const list = readList(previous);
+  if (list === null) {
+    console.log(`NetWasm.UI versions: no earlier version in ${previous}.`);
+    return { kept: [], previous };
+  }
+
+  const today = date(now);
+  const latest = date(now + days * DAY);
+  const kept = [];
+  if (days > 0) {
+    // The time counts from when a version was replaced, which is now for the one the last publish made current.
+    for (const k of [{ version: list.current, ends: latest, name: list.name }, ...list.kept]) {
+      const ends = k.ends < latest ? k.ends : latest;
+      if (k.version === current || ends <= today || kept.length >= max || kept.some(o => o.version === k.version)) continue;
+      if (existsSync(join(previous, "v", k.version))) kept.push({ ...k, ends });
+    }
+  }
+  return { kept, previous, replaced: list.current };
 }
 
 // ---- publish ----
@@ -267,6 +334,7 @@ function publish(a, dir) {
   }
 
   const version = hash(dir, versioned, main === undefined ? "" : strip(main).replace(PRELOAD_BLOCK, "").trimEnd());
+  const { kept, previous, replaced } = keptVersions(a, dir, version, now);
 
   // Everything is read and checked: from here on, the folder changes.
   const target = join(dir, "v", version);
@@ -311,8 +379,20 @@ function publish(a, dir) {
   if (a["no-recover"]) rmSync(join(dir, RECOVER_FILE), { force: true });
   else write(join(dir, RECOVER_FILE), compactScript("recover.js"));
 
-  write(join(dir, LIST_FILE), version + "\n");
-  console.log(`NetWasm.UI versions: ${version}${name === "" ? "" : ` (${name})`}`);
+  for (const k of kept) {
+    const folder = join(dir, "v", k.version);
+    cpSync(join(previous, "v", k.version), folder, { recursive: true });
+    if (k.version !== replaced) continue;
+    // The pages the last publish made: they are that version's.
+    for (const path of filesIn(previous, generated).filter(isPage)) {
+      const to = join(folder, PAGES, path + PAGE_EXTENSION);
+      mkdirSync(dirname(to), { recursive: true });
+      cpSync(join(previous, path), to);
+    }
+  }
+  writeList(dir, version, name, kept);
+  if (kept.length > 0) console.log(`NetWasm.UI versions: kept ${kept.map(k => `${label(k)} until ${k.ends}`).join(", ")}.`);
+  console.log(`NetWasm.UI versions: ${label({ version, name })}`);
 }
 
 // What can't be followed: a URL that is only known when the script runs.
@@ -358,10 +438,40 @@ function addRecovery(html, first, root, folder, version) {
   return at < 0 ? html : html.slice(0, at) + block + html.slice(at);
 }
 
+// ---- rollback ----
+
+function rollback(a, dir) {
+  const wanted = text(a.rollback);
+  const list = readList(dir);
+  if (list === null) throw new PublishError(`'${dir}' has no ${LIST_FILE}, so it isn't an app published with versioned files.`);
+  if (wanted === list.current) throw new PublishError(`${wanted} is the current version already.`);
+  const found = VERSION.test(wanted) ? list.kept.filter(k => k.version === wanted) : list.kept.filter(k => k.name !== "" && k.name === wanted);
+  if (found.length > 1) throw new PublishError(`'${wanted}' is the name of ${found.map(k => k.version).join(" and ")}. Use one of those.`);
+  const to = found[0]?.version;
+  const pages = to && join(dir, "v", to, PAGES);
+  if (!to || !existsSync(pages)) {
+    throw new PublishError(`'${dir}' has no version '${wanted}' to go back to. It has: ${list.kept.map(label).join(", ") || "none"}.`);
+  }
+
+  const bad = `v/${list.current}/`;
+  for (const path of filesIn(dir, generated)) {
+    if (isPage(path)) { rmSync(join(dir, path)); continue; }
+    if (!isScript(path)) continue;
+    const source = readFileSync(join(dir, path), "utf8");
+    if (source.includes(bad)) write(join(dir, path), source.replaceAll(bad, `v/${to}/`));
+  }
+  for (const path of filesIn(pages)) write(join(dir, path.slice(0, -PAGE_EXTENSION.length)), readFileSync(join(pages, path)));
+  writeList(dir, to, found[0].name, list.kept.filter(k => k.version !== to));
+  // Last: until here, a failure leaves a site that still works.
+  removeFolder(join(dir, "v", list.current));
+  console.log(`NetWasm.UI versions: ${label(found[0])} is the current version again, and ${label({ version: list.current, name: list.name })} is withdrawn. Deploy '${dir}' to put it online.`);
+}
+
 const args = parseArgs(process.argv.slice(2));
 try {
   const dir = resolve(text(args.dir) || ".");
-  publish(args, dir);
+  if (args.rollback !== undefined) rollback(args, dir);
+  else publish(args, dir);
 } catch (e) {
   if (!(e instanceof PublishError)) throw e;
   console.log(`NetWasm.UI versions error: ${e.message}`);

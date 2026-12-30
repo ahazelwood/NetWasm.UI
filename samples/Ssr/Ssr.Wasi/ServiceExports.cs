@@ -43,7 +43,8 @@ public static partial class ServiceExports
 
         if (HasExtension(path))
         {
-            var file = Resource(path.TrimStart('/'));
+            // The pages of an earlier version, kept for a rollback (NetWasmUIPreviousPublish), are not for visitors.
+            var file = path.EndsWith(".nwuipage", StringComparison.Ordinal) ? null : Resource(path.TrimStart('/'));
             if (file is null)
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);

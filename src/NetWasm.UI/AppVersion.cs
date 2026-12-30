@@ -37,8 +37,8 @@ public static class AppVersion
     public static IReadOnlySignal<bool> UpdateAvailable => Shared.Value.Available;
 
     /// <summary>
-    /// Whether another version is online and the running one is no longer. A page, view or worker that wasn't loaded yet
-    /// may then fail to load.
+    /// Whether another version is online and the running one is no longer: its time (<c>NetWasmUIKeepVersionsDays</c>) is
+    /// over, or none was kept. A page, view or worker that wasn't loaded yet may then fail to load.
     /// </summary>
     public static IReadOnlySignal<bool> UpdateRequired => Shared.Value.Required;
 
