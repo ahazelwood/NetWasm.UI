@@ -184,6 +184,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
   formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
   one can also catch its exception on every update, not only the first time.
+- Templates: an attribute named `$`, as in `<p $>`, is an error (`NWUI001`). NetWasm.UI marks the elements it fills in
+  with it, so values and handlers after it could end up on the wrong element, without a word.
 - Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
   several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
   and a lambda no longer gives CS0201.

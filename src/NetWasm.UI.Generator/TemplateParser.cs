@@ -1303,6 +1303,13 @@ internal sealed class TemplateParser
         }
 
         var attr = new TAttribute(s.Substring(start, pos - start), start);
+        if (attr.Name == "$")
+        {
+            // The markup marks an element that C# fills in with this attribute (see Template), so the page would take the
+            // element for one of those and every later one for its neighbour.
+            throw Error("'$' can't be an attribute: NetWasm.UI marks the elements it fills in with it. Remove it; C# starts with '@'.", start);
+        }
+
         var save = pos;
         SkipWhitespace();
         if (pos >= s.Length || s[pos] != '=')
