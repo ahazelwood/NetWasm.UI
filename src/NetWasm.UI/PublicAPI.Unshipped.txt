@@ -94,4 +94,12 @@ static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
 static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
 static NetWasm.UI.UserTime.Today.get -> System.DateTime
 static NetWasm.UI.Html.Asset(string! path) -> string!
+NetWasm.UI.VersionNotice
+NetWasm.UI.VersionNotice.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.VersionNotice.ChildContent.set -> void
+NetWasm.UI.VersionNotice.Interval.get -> System.TimeSpan?
+NetWasm.UI.VersionNotice.Interval.set -> void
+NetWasm.UI.VersionNotice.Required.get -> NetWasm.UI.Slot?
+NetWasm.UI.VersionNotice.Required.set -> void
+NetWasm.UI.VersionNotice.VersionNotice() -> void
 static NetWasm.UI.TemplateRuntime.AssetSet(string! value) -> string!
