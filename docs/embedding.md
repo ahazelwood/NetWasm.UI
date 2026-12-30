@@ -95,6 +95,7 @@ to every instance. The instances share it.
 | `nwui.selection` | `Element.GetSelectionRange()` | `selection.mjs` (`$(NetWasmUISelectionModulePath)`) | |
 | `nwui.textselection` | `Element.GetTextSelection()`, `Element.SetTextSelection(…)`, `Html.SelectedText()` | `textselection.mjs` (`$(NetWasmUITextSelectionModulePath)`) | |
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
+| `nwui.formreset` | `Html.OnFormReset` | `formreset.mjs` (`$(NetWasmUIFormResetModulePath)`) | |
 | `nwui.keep` | Kept pages and content: `Route.KeepAlive`, `Html.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
 | `nwui.time` | The user's time zone: `UserTime` | `time.mjs` (`$(NetWasmUITimeModulePath)`) | |
 
@@ -115,6 +116,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.selection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.textselection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.formreset" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.keep" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.time" HostSupplied="true" />
 ```
@@ -135,6 +137,7 @@ import * as capture from "/nwui/capture.mjs";
 import * as selection from "/nwui/selection.mjs";
 import * as textselection from "/nwui/textselection.mjs";
 import * as scroll from "/nwui/scroll.mjs";
+import * as formreset from "/nwui/formreset.mjs";
 import * as keep from "/nwui/keep.mjs";
 import * as time from "/nwui/time.mjs";
 
@@ -154,6 +157,7 @@ const app = await open({
     "nwui.selection": selection,
     "nwui.textselection": textselection,
     "nwui.scroll": scroll,
+    "nwui.formreset": formreset,
     "nwui.keep": keep,
     "nwui.time": time,
   },

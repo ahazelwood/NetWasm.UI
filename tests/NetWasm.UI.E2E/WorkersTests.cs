@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
-/// <summary>NwUi.Workers: results, progress, a responsive page, cooperative cancel, JSON, streams and a pool.</summary>
+/// <summary>NwUi.Workers: results, progress, a responsive page, cooperative cancel, objects, streams and a pool.</summary>
 [Collection(AppCollection.Name)]
 public sealed class WorkersTests : PageTest
 {
@@ -72,11 +72,25 @@ public sealed class WorkersTests : PageTest
     }
 
     [Fact]
-    public async Task Json_arguments_and_results_cross_the_worker_boundary()
+    public async Task Objects_as_arguments_and_results_cross_the_worker_boundary()
     {
         await OpenWorkersAsync();
         await Page.ClickAsync("#stats");
         await Expect(Page.Locator("#result")).ToHaveTextAsync("25 primes, largest 97, 8 twin pairs.", Slow);
+    }
+
+    [Fact]
+    public async Task Decimals_dates_guids_and_dictionaries_cross_the_worker_boundary()
+    {
+        await OpenWorkersAsync();
+        await Page.EvaluateAsync("""
+            async () => {
+              document.body.insertAdjacentHTML("beforeend", '<div id="echo"></div>');
+              const { open } = await import("/browser/Workers.mjs");
+              (await open()).echo();
+            }
+            """);
+        await Expect(Page.Locator("#echo")).ToHaveTextAsync("all came back", Slow);
     }
 
     [Fact]

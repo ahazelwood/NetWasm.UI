@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace NetWasm.UI.Workers.Generator;
 
-/// <summary>How a value crosses between the app and a worker: natively, or as JSON in a string.</summary>
+/// <summary>How a value crosses between the app and a worker: natively, as JSON in a string, or as bytes that generated code writes and reads.</summary>
 internal enum Kind
 {
     Void,
@@ -20,6 +20,7 @@ internal enum Kind
     F32Array,
     F64Array,
     Json,
+    Data,
 }
 
 internal enum Shape
@@ -37,10 +38,11 @@ internal enum Role
 
 internal sealed class Value
 {
-    public Value(Kind kind, string type)
+    public Value(Kind kind, string type, int codec = -1)
     {
         Kind = kind;
         Type = type;
+        Codec = codec;
     }
 
     public Kind Kind { get; }
@@ -48,8 +50,11 @@ internal sealed class Value
     /// <summary>The fully qualified C# type.</summary>
     public string Type { get; }
 
+    /// <summary>For <see cref="Kind.Data"/>, the number of its methods (<see cref="DataCodecs"/>).</summary>
+    public int Codec { get; }
+
     /// <summary>The suffix of the WorkerCall/WorkerCalls method for this kind (JSON travels as a string).</summary>
-    public string Suffix => Kind == Kind.Json ? "Str" : Kind.ToString();
+    public string Suffix => Kind switch { Kind.Json => "Str", Kind.Data => "Bytes", _ => Kind.ToString() };
 }
 
 internal sealed class Param
@@ -130,7 +135,8 @@ internal sealed class Contract
     public static bool IsContract(INamedTypeSymbol type) =>
         type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == ContractAttribute);
 
-    public static Contract Read(INamedTypeSymbol type)
+    /// <summary><paramref name="codecs"/> gets the types that need generated methods, for the class that uses the contract.</summary>
+    public static Contract Read(INamedTypeSymbol type, DataCodecs codecs)
     {
         var display = type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
         var fq = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -187,7 +193,7 @@ internal sealed class Contract
                     return Fail(fq, $"Worker contract '{display}' overloads '{method.Name}'; give each method its own name.");
                 }
 
-                var error = ReadMethod(method, prefix, json, out var m);
+                var error = ReadMethod(method, prefix, json, codecs, out var m);
                 if (error is not null)
                 {
                     return Fail(fq, $"'{display}.{method.Name}': {error}");
@@ -202,7 +208,7 @@ internal sealed class Contract
 
     private static Contract Fail(string type, string error) => new(type, null, null, new List<Method>(), error);
 
-    private static string? ReadMethod(IMethodSymbol method, string prefix, string? json, out Method? result)
+    private static string? ReadMethod(IMethodSymbol method, string prefix, string? json, DataCodecs codecs, out Method? result)
     {
         result = null;
         if (method.IsGenericMethod)
@@ -233,10 +239,10 @@ internal sealed class Contract
                 return "worker methods must return Task, Task<T>, ValueTask, ValueTask<T> or IAsyncEnumerable<T>.";
         }
 
-        var resultValue = resultType is null ? new Value(Kind.Void, "void") : Classify(resultType);
-        if (resultValue.Kind == Kind.Json && json is null)
+        var resultValue = resultType is null ? new Value(Kind.Void, "void") : Classify(resultType, json, codecs);
+        if (resultValue is null)
         {
-            return NeedsJson(resultType!);
+            return codecs.Problem;
         }
 
         var parameters = new List<Param>();
@@ -265,20 +271,20 @@ internal sealed class Contract
                     return "only one IProgress<T> parameter is allowed.";
                 }
 
-                var item = Classify(g.TypeArguments[0]);
-                if (item.Kind == Kind.Json && json is null)
+                var item = Classify(g.TypeArguments[0], json, codecs);
+                if (item is null)
                 {
-                    return NeedsJson(g.TypeArguments[0]);
+                    return codecs.Problem;
                 }
 
                 parameters.Add(new Param(name, type, Role.Progress, item));
             }
             else
             {
-                var value = Classify(p.Type);
-                if (value.Kind == Kind.Json && json is null)
+                var value = Classify(p.Type, json, codecs);
+                if (value is null)
                 {
-                    return NeedsJson(p.Type);
+                    return codecs.Problem;
                 }
 
                 parameters.Add(new Param(name, type, Role.Value, value));
@@ -292,10 +298,8 @@ internal sealed class Contract
     private static string MetadataName(INamedTypeSymbol type) =>
         type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + type.MetadataName : type.MetadataName;
 
-    private static string NeedsJson(ITypeSymbol type) =>
-        $"'{type.ToDisplayString()}' does not cross natively; set [WorkerContract(JsonContext = typeof(...))] to a JsonSerializerContext that lists it.";
-
-    public static Value Classify(ITypeSymbol type)
+    // Null when the type needs a JsonContext and the contract has none.
+    private static Value? Classify(ITypeSymbol type, string? json, DataCodecs codecs)
     {
         var fq = type.ToDisplayString(Fq);
         var kind = type.SpecialType switch
@@ -316,7 +320,12 @@ internal sealed class Contract
                 }
                 : Kind.Json,
         };
-        return new Value(kind, fq);
+        if (kind != Kind.Json || json is not null)
+        {
+            return new Value(kind, fq);
+        }
+
+        return codecs.Add(type) is { } codec ? new Value(Kind.Data, fq, codec) : null;
     }
 
     private static string Sanitize(string name)

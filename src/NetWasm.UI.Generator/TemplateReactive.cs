@@ -95,6 +95,164 @@ internal static class TemplateReactive
         }
     }
 
+    /// <summary>
+    /// The statements that start the <c>[Effect]</c> and <c>[Watch]</c> methods of a template, in source order: the code
+    /// before the call of the method, the call at the method's place in the template, so that C# reports a parameter of the
+    /// wrong type there, and the code after it.
+    /// </summary>
+    /// <param name="ns">The template's namespace.</param>
+    /// <param name="own">The app's own attributes of these names (<see cref="EffectNames.OwnOf"/>).</param>
+    /// <param name="symbols">The preprocessor symbols, separated by <c>;</c>: a method in <c>#if DEBUG</c> starts when it exists.</param>
+    public static List<(string Before, Directive Call, string After)> Starts(TemplateFile file, string? ns, string? own, string? symbols)
+    {
+        var starts = new List<(string, Directive, string)>();
+        if (!EffectNames.MayBeIn(file))
+        {
+            return starts;
+        }
+
+        var options = CSharpParseOptions.Default.WithPreprocessorSymbols((symbols ?? string.Empty).Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries));
+        var blocks = file.CodeBlocks.Select(b => (Block: b, Root: (ClassDeclarationSyntax)((CompilationUnitSyntax)CSharpSyntaxTree.ParseText(Prefix + b.Code + "\n}", options).GetRoot()).Members[0])).ToList();
+        var members = blocks.SelectMany(static b => b.Root.Members).ToList();
+        var names = new EffectNames(ns, file.Usings, own, members.OfType<BaseTypeDeclarationSyntax>());
+        foreach (var (block, root) in blocks)
+        {
+            Starts(block, root, names, members, starts);
+        }
+
+        return starts;
+    }
+
+    private static void Starts(Directive block, ClassDeclarationSyntax root, EffectNames names, List<MemberDeclarationSyntax> members, List<(string, Directive, string)> starts)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            // A method, or a local function, whose attributes would do nothing.
+            var (lists, id) = node switch
+            {
+                MethodDeclarationSyntax m => (m.AttributeLists, m.Identifier),
+                LocalFunctionStatementSyntax f => (f.AttributeLists, f.Identifier),
+                _ => default,
+            };
+            var effect = false;
+            foreach (var a in lists.SelectMany(static l => l.Attributes))
+            {
+                var isEffect = names.Is(a, EffectNames.Effect);
+                if (!isEffect && !names.Is(a, EffectNames.Watch))
+                {
+                    continue;
+                }
+
+                var name = id.ValueText;
+                if (node is not MethodDeclarationSyntax method)
+                {
+                    throw Error(block, id, "NWUI025", (isEffect ? "[Effect]" : "[Watch]") + " on '" + name + "', a function inside a method, does nothing. Make it a method of the component, or write 'new Effect(" + name + ")' there.");
+                }
+
+                var what = (isEffect ? "[Effect]" : "[Watch]") + " method '" + name + "' ";
+                if (method.Parent != root)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "is in a type inside the component, which nothing would start. Put it in the component itself.");
+                }
+
+                if (method.TypeParameterList is not null || !(method.ReturnType is PredefinedTypeSyntax p && p.Keyword.IsKind(SyntaxKind.VoidKeyword)))
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "must return void and have no type parameters.");
+                }
+
+                var count = method.ParameterList.Parameters.Count;
+                if (isEffect)
+                {
+                    if (count != 0)
+                    {
+                        throw Error(block, method.Identifier, "NWUI025", what + "can't have parameters. To get the old and new value of one member, use [Watch(nameof(Member))].");
+                    }
+
+                    if (!effect)
+                    {
+                        starts.Add(("_ = new global::NetWasm.UI.Reactive.Effect(", At(method.Identifier.Text), ")"));
+                    }
+
+                    effect = true;
+                    continue;
+                }
+
+                if (count > 2)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "takes the new value and the old one, only the new one, or nothing.");
+                }
+
+                if (Watched(a) is not { } member)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "needs the member to follow: [Watch(nameof(Selected))].");
+                }
+
+                if (IsPlain(member, members))
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "follows '" + member + "', whose changes nothing can see, so it would never run. Make '" + member + "' a [Reactive] partial property or a Signal<T>.");
+                }
+
+                // SignalGetter: a field that holds a signal is followed by its value, as @count shows it.
+                starts.Add((
+                    "global::NetWasm.UI.Html.Watch(global::NetWasm.UI.TemplateRuntime.SignalGetter.Of(() => " + member + "), (__nwNow, __nwBefore) => ",
+                    At(method.Identifier.Text + (count == 0 ? "()" : count == 1 ? "(__nwNow)" : "(__nwNow, __nwBefore)")),
+                    ")"));
+
+                Directive At(string code) => new(code, block.Start + method.Identifier.SpanStart - Prefix.Length);
+            }
+        }
+    }
+
+    // A field, or a property that only stores a value, of a type that can't be a signal. Any other type may be one, or hold
+    // one: without a compilation its name doesn't tell.
+    private static bool IsPlain(string member, List<MemberDeclarationSyntax> members)
+    {
+        foreach (var m in members)
+        {
+            var type = m switch
+            {
+                FieldDeclarationSyntax f when f.Declaration.Variables.Any(v => v.Identifier.ValueText == member) => f.Declaration.Type,
+                PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors } p when p.Identifier.ValueText == member
+                    && !p.Modifiers.Any(SyntaxKind.PartialKeyword)
+                    && accessors.Accessors.All(static a => a.Body is null && a.ExpressionBody is null) => p.Type,
+                _ => null,
+            };
+            if (type is not null)
+            {
+                return IsValue(type);
+            }
+        }
+
+        return false;
+
+        bool IsValue(TypeSyntax type) => type switch
+        {
+            NullableTypeSyntax n => IsValue(n.ElementType),
+            PredefinedTypeSyntax or ArrayTypeSyntax or TupleTypeSyntax => true,
+            IdentifierNameSyntax n => members.OfType<EnumDeclarationSyntax>().Any(e => e.Identifier.ValueText == n.Identifier.ValueText),
+            _ => false,
+        };
+    }
+
+    // nameof(Room.Selected) follows what it names, not only its last part, which is all the string has. Text works too,
+    // when it is a member's name.
+    private static string? Watched(AttributeSyntax attribute)
+    {
+        if (attribute.ArgumentList is not { Arguments: { Count: 1 } arguments })
+        {
+            return null;
+        }
+
+        return arguments[0].Expression switch
+        {
+            InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }, ArgumentList.Arguments: { Count: 1 } named } => named[0].Expression.ToString(),
+            LiteralExpressionSyntax { RawKind: (int)SyntaxKind.StringLiteralExpression } text when IsMember(text.Token.ValueText) => text.Token.ValueText,
+            _ => null,
+        };
+    }
+
+    private static bool IsMember(string text) => text.Split('.').All(SyntaxFacts.IsValidIdentifier);
+
     // The members one declaration gets. 'reactive': it is a [Reactive] class, so every partial property is implemented.
     private static string Members(Directive block, TypeDeclarationSyntax type, string holder, bool reactive, List<TemplateException> warnings)
     {

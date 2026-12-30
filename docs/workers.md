@@ -103,7 +103,7 @@ the source generator and the JavaScript modules.
 
 | Project | Target | Contains | References |
 |---|---|---|---|
-| Contracts (`Library`) | `netstandard2.1` (or `net10.0-netwasm`) | `[WorkerContract]` interfaces and their JSON types | `NwUi.Workers` |
+| Contracts (`Library`) | `netstandard2.1` (or `net10.0-netwasm`) | `[WorkerContract]` interfaces and the types they send | `NwUi.Workers` |
 | Worker (`JsModule`, `<NetWasmJavaScriptHosts>worker</NetWasmJavaScriptHosts>`) | `net10.0-netwasm` | `[WorkerService]` classes | Contracts, `NwUi.Workers` |
 | App | `net10.0-netwasm` | Components; `AddWorker<T>()` | Contracts, `NwUi.Workers`, the worker with `NetWasmWorker="true"` |
 
@@ -162,14 +162,95 @@ A contract is an interface marked `[WorkerContract]`. Its methods return `Task`,
 
 - `bool`, `int`, `float`, `double`, `string`, and `byte[]`, `int[]`, `float[]`, `double[]`, passed
   directly;
-- any other type as JSON, with a `JsonSerializerContext` named in
-  `[WorkerContract(JsonContext = typeof(MyJson))]` that lists it with `[JsonSerializable]`;
+- the other integer types, `char`, `decimal`, dates and times, `Guid`, enums, `T?`, arrays, lists,
+  dictionaries, and classes, records and structs made of these; see
+  [Send your own types](#send-your-own-types);
+- any other type as JSON; see [Send other types as JSON](#send-other-types-as-json);
 - one `CancellationToken`;
 - one `IProgress<T>`.
 
 Overloads, generic methods, `ref`, `out` and `params` are not supported. The generator reports
 `NWUI101` for an invalid contract, `NWUI102` when no worker name is given and `NWUI103` for a
 `[WorkerService]` class that implements no contract.
+
+### Send your own types
+
+```csharp
+public sealed record Route(int[] Order, double Length);
+
+[WorkerContract(Worker = "MyApp.Worker")]
+public interface IRoutes
+{
+    Task<Route> FindAsync(Route start);
+}
+```
+
+There is nothing to add to the types. The generator writes code that sends their public properties as
+bytes, without names and without System.Text.Json, so neither the app nor the worker downloads a
+serializer. The same types work as parameters, results, `IProgress<T>` values and stream items. The
+receiver gets a copy.
+
+| Type | Sent without a `JsonContext` |
+|---|---|
+| `bool`, `char`, integers from `sbyte` to `ulong`, `float`, `double`, `string` | Yes |
+| `decimal`, `Guid`, `TimeSpan`, `DateOnly`, `TimeOnly` | Yes; `netstandard2.1` has no `DateOnly` and `TimeOnly`, so their contracts project targets `net10.0-netwasm` |
+| `DateTime`, `DateTimeOffset` | Yes, with the `Kind` or the offset; the clock time is never converted |
+| Enums | Yes, as their number |
+| `T?` of a value type sent this way | Yes |
+| One-dimensional arrays, `List<T>`, `IList<T>`, `IReadOnlyList<T>` | Yes; an interface arrives as a `List<T>` |
+| `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>` | Yes; an interface arrives as a `Dictionary`, and a custom comparer is not sent |
+| Your classes, records and structs, also generic or nested ones | Yes, their public properties |
+| A type that contains itself, such as a tree node | No |
+| Tuples, other collections, multi-dimensional arrays, other framework types | No |
+| Your own collections, and classes derived from a framework type, such as `class Tags : List<string>` | No |
+| Interfaces and abstract classes | No |
+
+A type that can't be sent is error `NWUI101`, which names the type and the reason. For your own types:
+
+- A property needs a public getter, and a public setter or `init`, or a constructor parameter of its
+  name (in any case) and type. Computed properties, fields and properties with `[JsonIgnore]` are not
+  sent. A member that only `[JsonInclude]` or a `[JsonConstructor]` lets JSON set is error `NWUI101`.
+- The type needs a public constructor without parameters, or exactly one whose parameters are all
+  such properties, as a record has.
+- `null` stays `null`, for strings, arrays, lists, dictionaries and objects.
+- A value is sent as the type the contract declares: the properties a derived class adds are not sent.
+- An object that is referenced twice arrives as two objects.
+
+### Send other types as JSON
+
+For types the table excludes, name a `JsonSerializerContext` that lists the contract's types:
+
+```csharp
+public sealed record Folder(string Name, List<Folder> Children);
+
+[WorkerContract(Worker = "MyApp.Worker", JsonContext = typeof(FolderJson))]
+public interface IFolders
+{
+    Task<Folder> SortAsync(Folder root);
+}
+
+[JsonSerializable(typeof(Folder))]
+public sealed partial class FolderJson : JsonSerializerContext;
+```
+
+The contract then sends every type that isn't passed directly as JSON, and System.Text.Json's
+serializer is part of the app and of the worker. A `JsonContext` counts for its own contract only:
+a worker whose contracts don't name one stays without the serializer.
+
+### Move a contract from JSON to bytes
+
+A contract with a `JsonContext` keeps working as it is. If the table has all its types, removing the
+`JsonContext` makes both downloads smaller, when nothing else in them uses the serializer: the two
+[samples](#samples) are less than half their former size.
+
+1. Remove `JsonContext` from `[WorkerContract]`, and the context class.
+2. Remove the contracts project's `System.Text.Json` package reference if nothing else needs it.
+3. Build. An `NWUI101` names each type that still needs JSON.
+
+`[JsonIgnore]` keeps its meaning. With a `Condition` other than `Always`, the property is sent. Other
+JSON attributes, such as `[JsonPropertyName]` and `[JsonConverter]`, and the context's options no longer
+have an effect. Keep the `JsonContext` for a type with `[JsonDerivedType]`: as bytes, a derived object
+arrives as the type the contract declares, without a diagnostic.
 
 ## Cancel a call
 
@@ -216,9 +297,18 @@ sent. Leaving an `await foreach` early cancels the worker's enumeration.
 An exception in the worker reaches the app as a `WorkerException` with the worker's message. An
 `OperationCanceledException` stays an `OperationCanceledException`.
 
+A `WorkerException` with the message "A value between the app and a worker can't be read: they may be
+from different builds" means that the app and the worker don't have the same version of the contract's
+types. Usually a browser or a proxy kept an old file of one of them; see [Deploy workers](#deploy-workers).
+An `await foreach` throws it after the items that could be read. For a progress value, the call throws it
+once the worker has stopped. In both cases the worker's token is cancelled.
+
 ## Deploy workers
 
 Each worker is its own Wasm module in `browser/workers/<name>/`, loaded the first time it is
 called. Publish and host the app as usual. The Content Security Policy in
 [Security](security.md#content-security-policy) already allows workers: without `worker-src`,
 workers fall back to `script-src`.
+
+Deploy the app and its workers from the same build. The file names don't change between builds, so have
+browsers revalidate the workers' files as well as the app's; see [Caching](deployment.md#caching).
