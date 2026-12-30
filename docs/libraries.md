@@ -188,6 +188,9 @@ A served path must stay below `_content/<PackageId>/`. These are build errors th
 - a `..` segment (`../x.css`). A file outside the project has one too, so give it an `AssetPath`;
 - two assets at the same path, ignoring case.
 
+**Use an asset in a component.** `<img src="~/_content/MyComponents/logo.svg">` works in every app, also one served under a
+path.
+
 **Add an asset from a target.** Declare the item in the project file or in a package's build
 files. To add it from a target instead, run the target before `NwUiPrepareAssets`, by listing it
 in `NwUiPrepareAssetsDependsOn` or with `BeforeTargets`:

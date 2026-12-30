@@ -160,7 +160,9 @@ public sealed class VersionedFilesTests : IDisposable
 
         App("again");
         Write("again/lang/da.js", "export default 1;");
-        var v = Publish("again", "--include", "lang");
+        Write("again/my icons/a.svg", "<svg/>");
+        var v = Publish("again", "--include", "lang", "--include", "my icons/a.svg", "--name", "1.0");
+        Assert.Contains($"<meta name=\"nwui-files\" content=\"v/{v}/ lang my%20icons/a.svg\"><meta name=\"nwui-version\" content=\"1.0\"></head>", Read("again/index.html"));
         Assert.True(File.Exists(Full($"again/v/{v}/lang/da.js")));
         App("wrong");
         Fails("names no file or folder", "--dir", Full("wrong"), "--include", "../wrong");
@@ -412,6 +414,23 @@ public sealed class VersionedFilesTests : IDisposable
         Write("list.txt", Full("one/extra.js") + "|extra.js");
         Assert.Equal(one, Publish("two", "--files", Full("list.txt"), "--previous", Full("one")));
         Assert.Equal(page, Read("two/index.html"));
+    }
+
+    [Fact]
+    public void Prerendered_addresses_of_listed_files_follow_to_the_new_version()
+    {
+        App("one");
+        Write("one/img/a(1),b.png", "odd name");
+        var one = Publish("one", "--include", "img");
+        var page = Read("one/index.html").Replace("<div id=\"app\">", $"<div id=\"app\"><!--nwui:prerender--><img src=\"/v/{one}/img/back.png\"><img src=\"/v/{one}/img/gone.png\"><i style=\"background:url(/v/{one}/img/a(1),b.png),url('/v/{one}/img/back.png')\"></i><!--/nwui:prerender-->");
+        Write("one/index.html", page);
+        Write("back.png", "new");
+        Write("list.txt", Full("back.png") + "|img/back.png");
+        var two = Publish("two", "--files", Full("list.txt"), "--previous", Full("one"), "--include", "img");
+        Assert.NotEqual(one, two);
+        Assert.Contains($"<img src=\"/v/{two}/img/back.png\"><img src=\"/img/gone.png\"><i style=\"background:url(/v/{two}/img/a(1),b.png),url('/v/{two}/img/back.png')\"></i>", Read("two/index.html"));
+        Assert.Contains($"content=\"v/{two}/ img\"", Read("two/index.html"));
+        Assert.DoesNotContain(one, Read("two/index.html"));
     }
 
     [Fact]

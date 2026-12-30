@@ -25,6 +25,7 @@
     <NetWasmUIKeepModulePath>$(MSBuildThisFileDirectory)keep.mjs</NetWasmUIKeepModulePath>
     <NetWasmUITimeModulePath>$(MSBuildThisFileDirectory)time.mjs</NetWasmUITimeModulePath>
     <NetWasmUIVersionModulePath>$(MSBuildThisFileDirectory)version.mjs</NetWasmUIVersionModulePath>
+    <NetWasmUIAssetsModulePath>$(MSBuildThisFileDirectory)assets.mjs</NetWasmUIAssetsModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
@@ -68,6 +69,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUITimeModulePath)" Module="nwui.time" />
     <!-- Whether another version of the app is online (AppVersion). The build bundles it only into apps that use it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIVersionModulePath)" Module="nwui.version" />
+    <!-- Where the app's files are (Html.Asset, ~/ in templates). The build bundles it only into apps that use one. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIAssetsModulePath)" Module="nwui.assets" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

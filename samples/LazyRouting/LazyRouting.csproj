@@ -25,7 +25,10 @@
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\version.mjs" Module="nwui.version" />
-    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\assets.mjs" Module="nwui.assets" />
+    <Content Include="index.html;app.mjs;images\**" CopyToPublishDirectory="PreserveNewest" />
+    <!-- ~/images/… in a template is then an address in the version's folder, which browsers keep. -->
+    <NetWasmUIVersionedFile Include="images" />
   </ItemGroup>
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
 </Project>

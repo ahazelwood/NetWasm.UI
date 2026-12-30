@@ -160,7 +160,7 @@ public static class ServerRenderer
 
     private static async Task<ServerRenderResult> RenderCore(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken)
     {
-        var host = new HtmlDomHost();
+        var host = new HtmlDomHost { Page = options.Page, BasePath = options.BasePath };
 #if NETWASM
         // One app per Wasm instance: the render uses (and resets) the global state.
         ResetGlobals();

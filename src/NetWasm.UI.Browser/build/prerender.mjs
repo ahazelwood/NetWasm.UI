@@ -81,6 +81,8 @@ function main(a) {
   // A file from an earlier publish with --hydrate.
   if (!a.hydrate || hydrateFile !== HYDRATE_FILE) rmSync(resolve(dir, HYDRATE_FILE), { force: true });
 
+  // What versions.mjs wrote for Html.Asset, which looks in the page in a browser.
+  const files = /<meta name="nwui-files" content="([^"]*)">/.exec(shell)?.[1];
   const work = mkdtempSync(join(tmpdir(), "nwui-prerender-"));
   try {
     for (const route of routes) {
@@ -89,6 +91,7 @@ function main(a) {
         fileURLToPath(import.meta.url), "--render",
         "--dir", dir, "--module", a.module ?? "", "--export", a.export && a.export !== true ? a.export : "start",
         "--path", base + route.path, "--base", base, "--result", result,
+        "--assets", new URL(`http://localhost${base}/`).pathname + (files ? " " + files : ""),
         ...(a.hydrate ? ["--hydrate"] : []),
         ...(a.option ?? []).flatMap(o => ["--option", o]),
       ], { encoding: "utf8", timeout: 60_000 });
@@ -184,7 +187,7 @@ async function render(a) {
 
   const dom = createPrerenderHost({ path: a.path, base: a.base ?? "" });
   globalThis.__nwuiPrerenderHost = dom.host;
-  globalThis.nwuiPrerender = contributions(dom.nodes, parseOptions(a.option ?? []), a.hydrate === true);
+  globalThis.nwuiPrerender = contributions(dom.nodes, parseOptions(a.option ?? []), a.hydrate === true, a.assets);
 
   const mod = await import(new URL(a.module, baseUrl).href);
   const app = await mod.open();
@@ -591,6 +594,7 @@ function parseHtml(html, root) {
 // globalThis.nwuiPrerender, set only while a route renders:
 //   version              1; a package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise.
 //   options              the build's --option name=value pairs, as a frozen object (values are strings).
+//   assets               for the app's own nwui.assets module (../assets.mjs).
 //   parse(html)          the template parser, returning plain nodes (below) with source: true.
 //   insert(id, nodes, { before })
 //                        puts plain nodes into the node the app created with that id: as an element's children
@@ -657,10 +661,11 @@ function parseOptions(list) {
   return Object.freeze(o);
 }
 
-function contributions(nodes, options, hydrate) {
+function contributions(nodes, options, hydrate, assets) {
   return Object.freeze({
     version: 1,
     options,
+    assets,
     parse(html) {
       const scratch = element("#fragment");
       parseHtml(String(html), scratch);

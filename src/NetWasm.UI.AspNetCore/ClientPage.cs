@@ -65,6 +65,9 @@ internal sealed class ClientPage
         rendered = BuildRendered(html, baseAt, reload, reloadEnd, title.Start, title.End);
     }
 
+    /// <summary>The page as it was read.</summary>
+    public string Html => html;
+
     /// <summary>The dev server's <see cref="ClientDevServer.Version"/> when the page was read; 0 without one.</summary>
     public int Version { get; }
 
