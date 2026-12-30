@@ -74,7 +74,9 @@ var text = created.ToString("yyyy-MM-dd HH:mm");
 - Store and send UTC. Convert only what you show.
 - A [prerendered](deployment.md#prerendering) or [server-rendered](ssr.md) page is not made in the
   user's browser, so it can't know the time zone, and `UserTime` gives UTC there. The app shows the
-  user's time when it starts, so a time can change on screen. Show it after mount to avoid that.
+  user's time when it starts, so a time can change on screen. A text that differs is corrected without a
+  warning. Elements that differ, as from an `@if` on `UserTime.Today`, are replaced, and the console warns
+  that nodes did not match. Show the time after mount to avoid both.
 - `UserTime.Now` doesn't update what it is shown in. For a clock, set a signal in
   `Html.SetInterval`.
 - In unit tests, `TestRenderer.RenderIn(timeZone, component)` renders for a user in that time zone. See

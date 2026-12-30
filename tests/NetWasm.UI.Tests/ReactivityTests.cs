@@ -7,6 +7,95 @@ public class ReactivityTests : IDisposable
     public ReactivityTests() => Scheduler.Reset();
     public void Dispose() => Scheduler.Reset();
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void An_effect_goes_on_after_a_computed_it_reads_threw(int depth)
+    {
+        var bad = new Signal<bool>(false);
+        var n = new Signal<int>(1);
+        var runs = 0;
+        var value = new Computed<int>(() =>
+        {
+            runs++;
+            return bad.Value ? throw new InvalidOperationException("bad") : n.Value;
+        });
+        for (var i = 1; i < depth; i++)
+        {
+            var inner = value;
+            value = new Computed<int>(() => inner.Value);
+        }
+
+        var seen = new List<string>();
+        void Read()
+        {
+            try
+            {
+                seen.Add(value.Value.ToString());
+            }
+            catch (InvalidOperationException ex)
+            {
+                seen.Add(ex.Message);
+                throw;
+            }
+        }
+
+        App.OnError = _ => { };
+        try
+        {
+            using var first = new Effect(Read);
+            using var second = new Effect(Read);
+            bad.Value = true;
+            n.Value = 2;            // not read by the formula that threw
+            Assert.Equal(["1", "1", "bad", "bad"], seen);
+            seen.Clear();
+
+            bad.Value = false;
+            n.Value = 3;
+            Assert.Equal(["2", "2", "3", "3"], seen);
+            seen.Clear();
+
+            // The value from before the exception: the effects show it again.
+            bad.Value = true;
+            runs = 0;
+            bad.Value = false;
+            Assert.Equal(["bad", "bad", "3", "3"], seen);
+            Assert.Equal(1, runs);
+        }
+        finally
+        {
+            App.OnError = null;
+        }
+    }
+
+    [Fact]
+    public void A_formula_may_catch_the_exception_of_another_on_every_update()
+    {
+        var bad = new Signal<bool>(false);
+        var n = new Signal<int>(1);
+        var risky = new Computed<int>(() => bad.Value ? throw new InvalidOperationException("bad") : n.Value);
+        var safe = new Computed<int>(() =>
+        {
+            try
+            {
+                return risky.Value;
+            }
+            catch (InvalidOperationException)
+            {
+                return -1;
+            }
+        });
+        var seen = new List<int>();
+        using var effect = new Effect(() => seen.Add(safe.Value));
+
+        bad.Value = true;
+        bad.Value = false;
+        n.Value = 2;
+        bad.Value = true;
+
+        Assert.Equal([1, -1, 1, 2, -1], seen);
+    }
+
     [Fact]
     public void Peek_inside_an_effect_reads_without_subscribing()
     {

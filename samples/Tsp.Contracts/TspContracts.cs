@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json.Serialization;
 using System.Threading;
 using NetWasm.UI.Workers;
 
 namespace Tsp.Contracts;
 
 /// <summary>A route optimizer (traveling salesman) that runs in a Web Worker.</summary>
-[WorkerContract(Worker = "Tsp.Solver", JsonContext = typeof(TspJson))]
+[WorkerContract(Worker = "Tsp.Solver")]
 public interface ITspSolver
 {
     /// <summary>
@@ -42,9 +41,4 @@ public sealed class TourUpdate
 
     /// <summary>True for the last update, when the time is up.</summary>
     public bool Done { get; set; }
-}
-
-[JsonSerializable(typeof(TourUpdate))]
-public sealed partial class TspJson : JsonSerializerContext
-{
 }

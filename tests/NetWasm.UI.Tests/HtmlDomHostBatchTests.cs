@@ -424,6 +424,21 @@ public class HtmlDomHostBatchTests
     }
 
     [Fact]
+    public void Removing_an_attribute_that_is_not_there_does_not_copy_the_templates_list()
+    {
+        var template = HtmlTemplate.Parse(Row, svg: false);
+        var (first, second) = (template.Clone()[2], template.Clone()[2]);
+
+        first.RemoveAttribute("not-there");
+        Assert.Same(second.Attributes, first.Attributes);
+
+        first.RemoveAttribute("href");
+        Assert.NotSame(second.Attributes, first.Attributes);
+        Assert.Null(first.GetAttribute("href"));
+        Assert.NotNull(second.GetAttribute("href"));
+    }
+
+    [Fact]
     public void A_copy_of_a_changed_node_and_the_node_do_not_share_later_changes()
     {
         var node = HtmlTemplate.Parse(Row, svg: false).Clone()[0];

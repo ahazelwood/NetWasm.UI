@@ -1,1 +1,33 @@
 #nullable enable
+NetWasm.UI.Workers.WorkerReader
+NetWasm.UI.Workers.WorkerReader.Add<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue>! entries, TKey key, TValue value) -> void
+NetWasm.UI.Workers.WorkerReader.Bool() -> bool
+NetWasm.UI.Workers.WorkerReader.Bytes() -> byte[]?
+NetWasm.UI.Workers.WorkerReader.Count() -> int
+NetWasm.UI.Workers.WorkerReader.DateOnly() -> System.DateOnly
+NetWasm.UI.Workers.WorkerReader.DateTime() -> System.DateTime
+NetWasm.UI.Workers.WorkerReader.DateTimeOffset() -> System.DateTimeOffset
+NetWasm.UI.Workers.WorkerReader.Decimal() -> decimal
+NetWasm.UI.Workers.WorkerReader.Double() -> double
+NetWasm.UI.Workers.WorkerReader.End() -> void
+NetWasm.UI.Workers.WorkerReader.Guid() -> System.Guid
+NetWasm.UI.Workers.WorkerReader.Int() -> long
+NetWasm.UI.Workers.WorkerReader.Single() -> float
+NetWasm.UI.Workers.WorkerReader.String() -> string?
+NetWasm.UI.Workers.WorkerReader.TimeOnly() -> System.TimeOnly
+NetWasm.UI.Workers.WorkerReader.WorkerReader(byte[]? data, int shape) -> void
+NetWasm.UI.Workers.WorkerWriter
+NetWasm.UI.Workers.WorkerWriter.Bool(bool value) -> void
+NetWasm.UI.Workers.WorkerWriter.Bytes(byte[]? value) -> void
+NetWasm.UI.Workers.WorkerWriter.DateOnly(System.DateOnly value) -> void
+NetWasm.UI.Workers.WorkerWriter.DateTime(System.DateTime value) -> void
+NetWasm.UI.Workers.WorkerWriter.DateTimeOffset(System.DateTimeOffset value) -> void
+NetWasm.UI.Workers.WorkerWriter.Decimal(decimal value) -> void
+NetWasm.UI.Workers.WorkerWriter.Double(double value) -> void
+NetWasm.UI.Workers.WorkerWriter.Guid(System.Guid value) -> void
+NetWasm.UI.Workers.WorkerWriter.Int(long value) -> void
+NetWasm.UI.Workers.WorkerWriter.Single(float value) -> void
+NetWasm.UI.Workers.WorkerWriter.String(string? value) -> void
+NetWasm.UI.Workers.WorkerWriter.TimeOnly(System.TimeOnly value) -> void
+NetWasm.UI.Workers.WorkerWriter.ToArray() -> byte[]!
+NetWasm.UI.Workers.WorkerWriter.WorkerWriter(int shape) -> void

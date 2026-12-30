@@ -116,7 +116,7 @@ dotnet run --project benchmarks/ModelsDriver -c Release -- benchmarks/ModelsBenc
 larger, compare the time and the bytes with ten times the smaller line. A line ends with `WRONG` when the case
 left its data wrong, and the unit tests (`ScalingCasesTests`) check the rows and menu items on the page after every case. The `memory` lines give the
 bytes held before and after 20 rounds of creating and clearing the rows, which should be about the same. In a
-browser, with typing, arrow keys, navigation and hydration as well:
+browser, with typing, arrow keys, navigation and hydration as well (a filter goes last and works the same):
 
 ```powershell
 dotnet publish benchmarks/ScalingBench -c Release -p:NetWasmOptimization=Oz
