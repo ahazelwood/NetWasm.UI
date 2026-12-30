@@ -83,7 +83,8 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Contains("<!-- <link rel=\"stylesheet\" href=\"old.css\"> -->", page);
         Assert.Contains("<link rel=\"canonical\" href=\"/about\">", page);
         Assert.Contains("<script src=\"https://example.com/lib.js\"></script>", page);
-        Assert.Contains($"<script type=\"module\"", page);
+        Assert.Contains($"<!--nwui:recover--><script src=\"nwui.recover.js\" data-version=\"{v}\"></script><!--/nwui:recover--><script type=\"module\"", page);
+        Assert.True(File.Exists(Full("site/nwui.recover.js")));
 
         Assert.Contains("from \"./browser/Shop.mjs\"", Read($"site/v/{v}/app.mjs"));
         Assert.Contains($"from \"/v/{v}/browser/Shop.mjs\"", Read("site/app.mjs"));
@@ -143,6 +144,7 @@ public sealed class VersionedFilesTests : IDisposable
         var page = Read("site/help/index.html");
         Assert.Contains($"href=\"../v/{v}/app.css\"", page);
         Assert.Contains($"from \"../v/{v}/browser/Shop.mjs\"", page);
+        Assert.Contains("<script src=\"../nwui.recover.js\"", page);
     }
 
     [Fact]
@@ -162,6 +164,55 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.True(File.Exists(Full($"again/v/{v}/lang/da.js")));
         App("wrong");
         Fails("names no file or folder", "--dir", Full("wrong"), "--include", "../wrong");
+    }
+
+    [Fact]
+    public void The_recovery_script_can_be_left_out()
+    {
+        App("site");
+        Publish("site", "--no-recover");
+        Assert.DoesNotContain("recover", Read("site/index.html"));
+        Assert.False(File.Exists(Full("site/nwui.recover.js")));
+    }
+
+    [Theory]
+    [InlineData("2.4.1", "2.4.1")]
+    [InlineData("2026-03-01_ab12cd3+main", "2026-03-01_ab12cd3+main")]
+    [InlineData("1.4.*", "1.4.9556.21600")]      // days since 2000-01-01, and 12:00:00 in steps of two seconds
+    [InlineData("1.4.7.*", "1.4.7.21600")]
+    public void A_name_is_in_the_page_and_does_not_change_the_version(string name, string shown)
+    {
+        App("plain");
+        App("named");
+        Write("named/about.html", Page);
+        var v = Publish("plain");
+        Assert.Equal(v, Publish("named", "--name", name, "--today", "2026-03-01T12:00:00Z"));
+        Assert.Contains($"<meta name=\"nwui-version\" content=\"{shown}\"></head>", Read("named/index.html"));
+        Assert.Contains($"content=\"{shown}\"", Read("named/about.html"));
+        Assert.DoesNotContain("nwui-version", Read("plain/index.html"));
+    }
+
+    [Theory]
+    [InlineData("1.*")]
+    [InlineData("1.*.3")]
+    [InlineData("1.2.3.4.*")]
+    [InlineData("2 \"><script>")]
+    public void Any_other_name_is_an_error(string name)
+    {
+        App("site");
+        Fails("NetWasmUIVersionName is '", "--dir", Full("site"), "--name", name);
+        Assert.Equal(Page, Read("site/index.html"));
+    }
+
+    [Fact]
+    public void A_page_without_a_head_works_without_the_name_and_a_warning_says_so()
+    {
+        App("site", page: "<div id=app></div><script type=module src=app.mjs></script>");
+        var (code, output) = Versions(["--dir", Full("site"), "--name", "2.4.1"]);
+        Assert.True(code == 0, output);
+        Assert.Contains("NetWasm.UI versions warning: a page has no </head>", output);
+        Assert.DoesNotContain("nwui-version", Read("site/index.html"));
+        Assert.Contains($"src=\"v/{Lines("site")[0].Split(' ')[0]}/app.mjs\"", Read("site/index.html"));
     }
 
     [Fact]
@@ -206,6 +257,19 @@ public sealed class VersionedFilesTests : IDisposable
         var one = Lines("client/out 1")[0];
         Assert.Contains($"published [{one}]", output);
         Assert.True(File.Exists(Full($"client/out 1/v/{one}/private/plan.pdf")));
+        Assert.DoesNotContain("nwui-version", Read("client/out 1/index.html"));
+
+        App("client/out 3");
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 3/", "-p:NetWasmUIVersionName=2.4.*"]);
+        Assert.True(code == 0, output);
+        Assert.Matches("content=\"2\\.4\\.[0-9]{4,5}\\.[0-9]{1,5}\"></head>", Read("client/out 3/index.html"));
+
+        // Refused before a shell sees it.
+        App("client/out 4");
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 4/", "-p:NetWasmUIVersionName=v1`id`"]);
+        Assert.NotEqual(0, code);
+        Assert.Contains("NetWasmUIVersionName is 'v1`id`'", output);
+        Assert.True(Directory.Exists(Full("client/out 4/browser")));
     }
 
     [Theory]

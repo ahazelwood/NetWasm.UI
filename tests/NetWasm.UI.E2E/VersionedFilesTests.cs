@@ -89,7 +89,7 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         var dir = Copy(build);
         change?.Invoke(dir);
         var psi = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir })
+        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir, "--name", "1.0." + build })
         {
             psi.ArgumentList.Add(a);
         }
@@ -133,8 +133,10 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await VisitAsync("1");
         Assert.DoesNotContain(site.Requests, r => r.StartsWith("/v/", StringComparison.Ordinal));
 
+        await Expect(page.Locator("#version")).ToHaveTextAsync("Version 1.0.1");
         site.Folder = Versioned("2");
         await VisitAsync("2");
+        await Expect(page.Locator("#version")).ToHaveTextAsync("Version 1.0.2");
         await page.ClickAsync("#nav-reports");
         await Expect(page.Locator("#page")).ToHaveTextAsync("Reports");
         Assert.Empty(errors);
@@ -168,6 +170,172 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         Assert.All(site.Requests.Where(r => r.Contains("/browser/", StringComparison.Ordinal)), r => Assert.StartsWith("/shop/v/", r));
         Assert.DoesNotContain(site.Missing, r => !r.EndsWith("favicon.ico", StringComparison.Ordinal));
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task Retry_gets_the_new_version_when_the_open_one_is_gone()
+    {
+        site.Folder = Versioned("1");
+        await VisitAsync("1");
+
+        site.Folder = Versioned("2");
+        await page.ClickAsync("#nav-user");
+        await page.ClickAsync("#retry");
+        await Expect(page.Locator("html[data-app=\"2\"] #page")).ToHaveTextAsync("User 42");
+    }
+
+    [Fact]
+    public async Task A_notice_shows_when_the_page_is_seen_again_after_a_deployment()
+    {
+        await page.Clock.InstallAsync();
+        site.Folder = Versioned("1");
+        await VisitAsync("1");
+        await SeenAgainAsync();
+
+        // Answers that aren't a version: an error page, a page for every path, nothing at all.
+        site.VersionAnswer = (200, "<!doctype html><title>Sign in</title>");
+        await SeenAgainAsync();
+        site.VersionAnswer = (503, "0123456789abcdef");
+        await SeenAgainAsync();
+        await context.SetOfflineAsync(true);
+        await SeenAgainAsync(asked: false);
+        await context.SetOfflineAsync(false);
+        await Expect(page.Locator("#new-version")).ToHaveCountAsync(0);
+
+        site.VersionAnswer = null;
+        site.Folder = Versioned("2");
+        await SeenAgainAsync();
+        await page.ClickAsync("#reload");
+        await Expect(page.Locator("html[data-app=\"2\"] #page")).ToHaveTextAsync("Home");
+        await Expect(page.Locator("#new-version")).ToHaveCountAsync(0);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task A_timed_check_and_an_automatic_reload_work_for_an_app_that_uses_them()
+    {
+        await page.Clock.InstallAsync();
+        var one = Versioned("1");
+        var own = File.ReadLines(Path.Combine(one, "nwui.version.txt")).First()[..16];
+        // The sample uses neither, so this is AppVersion's module by itself, at the place the build puts it.
+        var module = $"/v/{own}/browser/version-test.mjs";
+        File.Copy(Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "version.mjs"), Path.Combine(one, module[1..]));
+        site.Folder = one;
+        await VisitAsync("1");
+        await ImportAsync();
+        Assert.False(await page.EvaluateAsync<bool>("() => version.reloadPageOnce()"));      // no check found anything yet
+
+        await page.EvaluateAsync("() => { window.found = []; window.watch = version.watchVersion(60000, state => found.push(state)); }");
+        await UntilAsync("() => found.length === 1 && found[0] === 0");
+        const string Other = "0123456789abcdef 2.0\n";
+        site.VersionAnswer = (200, Other + own + " 2999-01-01 1.0\n");
+        await page.Clock.FastForwardAsync(61_000);
+        await UntilAsync("() => found.at(-1) === 1");       // kept beside the other one
+        site.VersionAnswer = (200, Other + own + " 2000-01-01 1.0\n");
+        await page.Clock.FastForwardAsync(61_000);
+        await UntilAsync("() => found.at(-1) === 2");       // its time is over
+        await page.EvaluateAsync("() => watch.dispose()");
+        site.Clear();
+        await page.Clock.FastForwardAsync(61_000);
+        await Task.Delay(200);
+        Assert.DoesNotContain("/nwui.version.txt", site.Requests);
+
+        Assert.Equal("1.0.1", await page.EvaluateAsync<string>("() => version.versionName()"));
+        Assert.Equal(own, await page.EvaluateAsync<string>("() => { document.querySelector('meta[name=nwui-version]').remove(); return version.versionName(); }"));
+
+        // The server keeps sending this version, so only the first call may reload.
+        await page.EvaluateAsync("() => { window.before = true; setTimeout(() => version.reloadPageOnce(), 1); }");
+        await page.Clock.FastForwardAsync(10);
+        await UntilAsync("() => window.before === undefined && document.querySelector('#page') !== null");
+        await ImportAsync();
+        // A watch that never checks by itself gets what another check finds, before that one's answer.
+        site.Clear();
+        Assert.Equal("true 2", await page.EvaluateAsync<string>(
+            "async () => { let got; const w = version.watchVersion(-1, s => got = s); const other = await version.checkVersion(); w.dispose(); return other + ' ' + got; }"));
+        Assert.Single(site.Requests, "/nwui.version.txt");
+        Assert.False(await page.EvaluateAsync<bool>("() => version.reloadPageOnce()"));
+
+        // An error in one part of the app keeps nothing from the others; two checks at once are one request; and new watches ask
+        // nothing so soon after a check.
+        site.Clear();
+        Assert.Equal("broken 2,2 true true", await page.EvaluateAsync<string>("""
+            async () => {
+              let error;
+              addEventListener("error", e => { e.preventDefault(); error = e.error.message; }, { once: true });
+              const got = [];
+              const watches = [version.watchVersion(-1, () => { throw new Error("broken"); }),
+                version.watchVersion(0, s => got.push(s)), version.watchVersion(0, s => got.push(s))];
+              const answers = await Promise.all([version.checkVersion(), version.checkVersion()]);
+              for (const watch of watches) watch.dispose();
+              return [error, got, ...answers].join(" ");
+            }
+            """));
+        Assert.Single(site.Requests, "/nwui.version.txt");
+        Assert.Empty(errors);
+
+        Task ImportAsync() => page.EvaluateAsync("async url => { window.version = await import(url); }", module);
+    }
+
+    private async Task UntilAsync(string script)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            try
+            {
+                if (await page.EvaluateAsync<bool>(script))
+                {
+                    return;
+                }
+            }
+            catch (PlaywrightException)
+            {
+                // The page is loading again.
+            }
+
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("Never true: " + script);
+    }
+
+    // More than a minute later: the page asks at most once a minute.
+    private async Task SeenAgainAsync(bool asked = true)
+    {
+        site.Clear();
+        await page.Clock.FastForwardAsync(61_000);
+        await page.EvaluateAsync("() => document.dispatchEvent(new Event('visibilitychange'))");
+        for (var i = 0; asked && i < 100 && !site.Requests.Contains("/nwui.version.txt"); i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(asked, site.Requests.Contains("/nwui.version.txt"));
+        await Task.Delay(100);
+    }
+
+    [Fact]
+    public async Task An_old_page_from_the_cache_reloads_itself_when_its_version_is_gone()
+    {
+        // The browser keeps the page but not the files it loads, as after it has cleaned up its cache.
+        site.CacheControl = path => path == "/" ? StaticSite.Forever : "no-store";
+        site.Folder = Versioned("1");
+        await VisitAsync("1");
+
+        site.Folder = Versioned("2");
+        await VisitAsync("2");
+    }
+
+    [Fact]
+    public async Task A_server_that_keeps_sending_the_old_page_does_not_make_it_reload_for_ever()
+    {
+        var one = Versioned("1");
+        Directory.Delete(Path.Combine(one, "v"), true);
+        site.Folder = one;
+        site.VersionAnswer = (200, "0123456789abcdef\n");
+
+        await page.GotoAsync("/");
+        await Task.Delay(3000);
+        Assert.Equal(2, site.Requests.Count(r => r == "/"));
     }
 
     [Fact]
@@ -236,6 +404,9 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
 
         public Func<string, string> CacheControl { get; set; } = Versioned;
 
+        /// <summary>What to answer for nwui.version.txt instead of the file.</summary>
+        public (int Status, string Body)? VersionAnswer { get; set; }
+
         public string[] Requests { get { lock (requests) { return requests.ToArray(); } } }
 
         public string[] Missing { get { lock (requests) { return missing.ToArray(); } } }
@@ -282,6 +453,13 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
             }
 
             var response = http.Response;
+            if (VersionAnswer is { } answer && path.EndsWith("/nwui.version.txt", StringComparison.Ordinal))
+            {
+                response.StatusCode = answer.Status;
+                response.OutputStream.Write(System.Text.Encoding.UTF8.GetBytes(answer.Body));
+                return;
+            }
+
             var name = path.StartsWith(Base, StringComparison.Ordinal) ? path[Base.Length..] : path;
             var file = Path.Combine(Folder, Path.HasExtension(name) ? name : "index.html");
             if (!File.Exists(file))

@@ -642,6 +642,12 @@ public static class Renderer
     internal static int UserOffsetMinutes(double unixMilliseconds) =>
         host is IUserTimeHost time ? time.UserOffsetMinutes(unixMilliseconds) : 0;
 
+    /// <summary>
+    /// The host that knows the app's version (see <see cref="IVersionHost"/>); null without one. It touches nothing in the
+    /// DOM, so it may be asked while building, and flushes nothing.
+    /// </summary>
+    internal static IVersionHost? VersionHost => host as IVersionHost;
+
     private static void RefuseReadWhileBuilding()
     {
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)

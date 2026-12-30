@@ -18,6 +18,7 @@ public class StaticStateInventoryTests
     private static readonly Dictionary<string, string> Classified = new()
     {
         // Process-wide, immutable after initialization: keys, empty values, static delegates.
+        ["AppVersion.Shared"] = "per render: a RenderLocal",
         ["FallbackSlot.checkRound"] = "immutable: cached delegate to a static method",
         ["FallbackSlot.queryHost"] = "immutable: cached delegate to a static method",
         ["Reactive.SuspenseRegistry.Key"] = "immutable: context key",

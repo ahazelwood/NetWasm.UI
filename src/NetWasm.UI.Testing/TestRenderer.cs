@@ -318,6 +318,20 @@ public sealed class TestRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Puts another version of the app online: what <see cref="AppVersion.Watch"/> reports now, and
+    /// <see cref="AppVersion.CheckAsync"/> finds from now on. With <paramref name="required"/> the running version is no
+    /// longer online (<see cref="AppVersion.UpdateRequired"/>).
+    /// </summary>
+    public void DeployNewVersion(bool required = false)
+    {
+        ThrowIfDisposed();
+        Scheduler.Batch(() => dom.Deploy(required));
+    }
+
+    /// <summary>How often <see cref="AppVersion.Reload"/> or <see cref="AppVersion.TryAutoReload"/> loaded the page again. The rendered app stays as it is.</summary>
+    public int Reloads => dom.Reloads;
+
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>
     public void DispatchDocument(DomEvent e)
     {
@@ -485,6 +499,7 @@ public sealed class TestRenderer : IDisposable
         Scheduler.Reset();
         ErrorHandling.Reset();
         Timers.Reset();
+        AppVersion.Reset();
     }
 
     // Returns true when a listener on the node stops propagation.

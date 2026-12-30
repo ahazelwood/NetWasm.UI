@@ -145,9 +145,9 @@ public sealed class LazyRouteTests : PageTest
     }
 
     [Fact]
-    public async Task A_piece_that_fails_its_integrity_check_makes_retry_reload_the_page()
+    public async Task A_failed_piece_makes_retry_reload_the_page_when_another_version_is_online()
     {
-        // As after a redeploy: the piece's bytes are not the ones this page's manifest lists.
+        // As after a deployment that kept no older version: the server has another one.
         AllowConsoleError("integrity");
         await StartAtAsync("/");
         var served = 0;
@@ -165,6 +165,19 @@ public sealed class LazyRouteTests : PageTest
         await Page.Locator("#nav-user").ClickAsync();
         await Expect(Page.Locator("#error")).ToContainTextAsync("failed its integrity check");
 
+        // The same version is online: the piece loads again, in the same page.
+        await Page.EvaluateAsync("() => { window.beforeRetry = true; }");
+        await Page.Locator("#retry").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("User 42");
+        Assert.True(await Page.EvaluateAsync<bool>("() => window.beforeRetry === true"));
+
+        // Another one is: the page loads again.
+        await Page.GotoAsync("/");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Home");
+        await Page.RouteAsync("**/nwui.version.txt", route => route.FulfillAsync(new() { Body = "0123456789abcdef\n" }));
+        Interlocked.Exchange(ref served, 0);
+        await Page.Locator("#nav-user").ClickAsync();
+        await Expect(Page.Locator("#error")).ToContainTextAsync("failed its integrity check");
         await Page.EvaluateAsync("() => { window.beforeRetry = true; }");
         var reloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Page.Load += (_, _) => reloaded.TrySetResult();
