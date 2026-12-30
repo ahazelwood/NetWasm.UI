@@ -527,6 +527,27 @@ If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDa
 have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
 CDN's cache: it may keep that folder for a year.
 
+### Publish only changed files
+
+For a change to a stylesheet, a script or an image, the app doesn't have to be compiled again:
+
+```shell
+dotnet msbuild -restore -t:NetWasmUIPublishFiles -p:Configuration=Release -p:NetWasmUIPreviousPublish=out/current/ -p:PublishDir=out/new/
+```
+
+This copies the last publish to a new folder, puts in the files the project publishes as they
+are now, and makes a new version of the result. The last version stays beside it, and you can go back to it. Both paths are
+relative to the project, and the new folder must be empty or not there yet.
+
+- **What it leaves as it was:** the C# and `.nwui` files, the pages (`index.html`, and prerendered ones), and the files
+  of the libraries the app uses. Those need a normal publish. A file you deleted from the project stays.
+- **Everything the pages load gets a new URL**, also what didn't change, so a returning visitor loads the app once more.
+  A file that keeps its own address, such as an image only C# names, makes no new version.
+- **With `MapNetWasmUI`**, use the server's `client` folder for both and copy the rest of the server beside it. The pages, a changed
+  file, and scripts and stylesheets with addresses in them have no Brotli copy until the next normal publish. Start the server again after deploying: it reads the pages and
+  the list of compressed files once.
+- **The templates' NetWasm server** has the files inside it and needs a normal publish.
+
 ### Go back to an earlier version
 
 A kept version can be put back without building it again:
