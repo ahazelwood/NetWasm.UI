@@ -381,6 +381,43 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
     }
 
     [Fact]
+    public async Task A_changed_stylesheet_reaches_a_browser_that_keeps_the_last_version()
+    {
+        site.CacheControl = path => path.StartsWith("/v/", StringComparison.Ordinal) ? StaticSite.Forever : "no-cache";
+        var one = Versioned("1", change: dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "test.css"), "#page { color: rgb(1, 1, 1) }");
+            var html = Path.Combine(dir, "index.html");
+            File.WriteAllText(html, File.ReadAllText(html).Replace("</head>", "<link rel=\"stylesheet\" href=\"/test.css\"></head>", StringComparison.Ordinal));
+        });
+        site.Folder = one;
+        await VisitAsync("1");
+        await Expect(page.Locator("#page")).ToHaveCSSAsync("color", "rgb(1, 1, 1)");
+
+        var css = Path.Combine(one + "-changed.css");
+        var list = Path.Combine(one + "-files.txt");
+        var two = one + "-two";
+        File.WriteAllText(css, "#page { color: rgb(2, 2, 2) }");
+        File.WriteAllText(list, css + "|test.css");
+        var psi = new ProcessStartInfo("node");
+        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", two, "--files", list, "--previous", one })
+        {
+            psi.ArgumentList.Add(a);
+        }
+
+        using (var node = Process.Start(psi)!)
+        {
+            await node.WaitForExitAsync();
+            Assert.Equal(0, node.ExitCode);
+        }
+
+        site.Folder = two;
+        await VisitAsync("1");
+        await Expect(page.Locator("#page")).ToHaveCSSAsync("color", "rgb(2, 2, 2)");
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task A_worker_loads_from_the_version()
     {
         site.Folder = builds.Build("workers");

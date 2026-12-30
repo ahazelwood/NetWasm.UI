@@ -15,7 +15,10 @@
        NetWasmUIKeepVersionsMax           how many older versions stay (default 3).
 
        To go back to a kept version in a published folder, without building:
-         dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=<version or its name> -p:PublishDir=<the folder> -->
+         dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=<version or its name> -p:PublishDir=<the folder>
+
+       To publish only changed stylesheets, scripts and other files, with the app and the pages of the last publish:
+         dotnet msbuild -t:NetWasmUIPublishFiles -p:NetWasmUIPreviousPublish=<its folder> -p:PublishDir=<a new folder> -->
   <Target Name="_NwUiFindVersionsNode">
     <PropertyGroup>
       <_NwUiVersionsNode>$(NetWasmUIPrerenderNode)</_NwUiVersionsNode>
@@ -25,8 +28,7 @@
     </PropertyGroup>
   </Target>
 
-  <Target Name="NetWasmUIVersionFiles" AfterTargets="Publish" DependsOnTargets="NetWasmUIInjectPreloads;_NwUiFindVersionsNode"
-          Condition="'$(NetWasmUIVersionedFiles)' == 'true' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
+  <Target Name="_NwUiFindVersionsArgs" DependsOnTargets="_NwUiFindVersionsNode">
     <!-- Before the name is part of a command: it may come from a tag, and a tag can hold what a shell runs. -->
     <Error Condition="'$(NetWasmUIVersionName)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(NetWasmUIVersionName)', '^[0-9A-Za-z._+*-]{1,64}\z'))"
            Text="NetWasmUIVersionName is '$(NetWasmUIVersionName)'. Use up to 64 letters, digits and . _ + -, or a number ending in .* such as 1.4.* or 1.4.0.*" />
@@ -42,6 +44,10 @@
       <_NwUiVersionsArgs Condition="'$(NetWasmUIKeepVersionsDays)' != ''">$(_NwUiVersionsArgs) --keep-days &quot;$(NetWasmUIKeepVersionsDays)&quot;</_NwUiVersionsArgs>
       <_NwUiVersionsArgs Condition="'$(NetWasmUIKeepVersionsMax)' != ''">$(_NwUiVersionsArgs) --keep-max &quot;$(NetWasmUIKeepVersionsMax)&quot;</_NwUiVersionsArgs>
     </PropertyGroup>
+  </Target>
+
+  <Target Name="NetWasmUIVersionFiles" AfterTargets="Publish" DependsOnTargets="NetWasmUIInjectPreloads;_NwUiFindVersionsArgs"
+          Condition="'$(NetWasmUIVersionedFiles)' == 'true' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; $(_NwUiVersionsArgs)"
           CustomWarningRegularExpression="^NetWasm\.UI versions warning:" CustomErrorRegularExpression="^NetWasm\.UI versions error:"
           StandardOutputImportance="normal" />
@@ -53,6 +59,25 @@
       <_NwUiVersionLines>@(_NwUiVersionLine)</_NwUiVersionLines>
       <NetWasmUIVersion>$(_NwUiVersionLines.Substring(0, 16))</NetWasmUIVersion>
     </PropertyGroup>
+  </Target>
+
+  <!-- Nothing is compiled. AssignTargetPaths is the SDK's: it says where each of the project's files goes in a publish. -->
+  <Target Name="NetWasmUIPublishFiles" DependsOnTargets="AssignTargetPaths;_NwUiFindVersionsArgs">
+    <Error Condition="'$(NetWasmUIPreviousPublish)' == ''" Text="Set the folder of the last publish: -p:NetWasmUIPreviousPublish=&lt;folder&gt;. The app and the pages come from there." />
+    <ItemGroup>
+      <_NwUiProjectFile Include="@(ContentWithTargetPath);@(_NoneWithTargetPath)" />
+      <!-- As the SDK does: CopyToPublishDirectory decides, and without it CopyToOutputDirectory. -->
+      <_NwUiSiteFile Include="@(_NwUiProjectFile)" Condition="'%(_NwUiProjectFile.CopyToPublishDirectory)' != '' and '%(_NwUiProjectFile.CopyToPublishDirectory)' != 'Never'" />
+      <_NwUiSiteFile Include="@(_NwUiProjectFile)" Condition="'%(_NwUiProjectFile.CopyToPublishDirectory)' == '' and '%(_NwUiProjectFile.CopyToOutputDirectory)' != '' and '%(_NwUiProjectFile.CopyToOutputDirectory)' != 'Never'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_NwUiSiteFileList>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nwui-site-files.txt'))</_NwUiSiteFileList>
+    </PropertyGroup>
+    <!-- In a file: a command line has a longest length. -->
+    <WriteLinesToFile File="$(_NwUiSiteFileList)" Lines="@(_NwUiSiteFile->'%(FullPath)|%(TargetPath)')" Overwrite="true" />
+    <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; $(_NwUiVersionsArgs) --files &quot;$(_NwUiSiteFileList)&quot;"
+          CustomWarningRegularExpression="^NetWasm\.UI versions warning:" CustomErrorRegularExpression="^NetWasm\.UI versions error:"
+          StandardOutputImportance="high" />
   </Target>
 
   <Target Name="NetWasmUIRollback" DependsOnTargets="_NwUiFindVersionsNode">
