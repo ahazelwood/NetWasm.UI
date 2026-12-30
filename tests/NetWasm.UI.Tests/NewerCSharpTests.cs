@@ -84,6 +84,10 @@ public class NewerCSharpTests
     [InlineData("@if (Shape is not (Circle or Square)) { <b>x</b> }")]
     public void An_if(string markup) => Works("<div>" + markup + "</div>");
 
+    [Fact]
+    public void An_if_with_a_variable_can_animate_out() =>
+        Works("<div>@if (Selected is { } item) animate-exit { <b>@item.Name</b> }</div>", "AnimatedMatch(");
+
     [Theory]
     [InlineData("case Circle { Radius: > 1 } c: <b>@c.Radius</b>")]
     [InlineData("case Circle(var r): <b>@r</b> default: <i>x</i>")]
