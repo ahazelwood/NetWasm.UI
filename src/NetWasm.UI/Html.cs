@@ -86,6 +86,18 @@ public static class Html
     public static Attr Type(string value) => UI.Attr.Static("type", value);
     public static Attr Href(string value) => UI.Attr.Static("href", value);
     public static Attr Src(string value) => UI.Attr.Static("src", value);
+
+    /// <summary>
+    /// The address of one of the app's files, from the app's root: <c>Img(Src(Asset("images/logo.svg")))</c> is
+    /// <c>/images/logo.svg</c>, or <c>/shop/images/logo.svg</c> in an app served under <c>/shop/</c>. If the project lists the
+    /// file or its folder as <c>NetWasmUIVersionedFile</c>, it is the address in the running version's folder, which
+    /// browsers may keep. A page (<c>.html</c>) keeps its plain address. Templates write it as
+    /// <c>src="~/images/logo.svg"</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app has not started: call it in a component's <c>Build</c>.</exception>
+    /// <param name="path">The file's path from the app's root, as in a URL. A <c>~/</c> or <c>/</c> before it changes nothing.</param>
+    public static string Asset(string path) => Renderer.AssetHost.Asset(path ?? throw new ArgumentNullException(nameof(path)));
+
     public static Attr Alt(string value) => UI.Attr.Static("alt", value);
     public static Attr Placeholder(string value) => UI.Attr.Static("placeholder", value);
     public static Attr Title(string value) => UI.Attr.Static("title", value);

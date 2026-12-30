@@ -12,13 +12,60 @@ namespace NetWasm.UI.Server;
 /// It decodes the same format as dom.mjs and FakeDomHost (keep the three in sync); what only matters in a browser
 /// (listeners, focus, method calls, resize observers) is skipped, and portal content is not written.
 /// </summary>
-internal sealed class HtmlDomHost : IDomHost
+internal sealed class HtmlDomHost : IDomHost, IAssetHost
 {
     private HtmlNode?[] nodes = new HtmlNode?[256];
     private readonly Dictionary<int, HtmlTemplate> templates = new();
 
     // Templates are parsed once per process: their HTML is compile-time text, so the same id has the same markup.
     private static readonly Dictionary<string, HtmlTemplate> Parsed = new();
+
+    /// <summary>The page the render goes into (see <see cref="ServerRenderOptions.Page"/>).</summary>
+    public string? Page { get; set; }
+
+    public string? BasePath { get; set; }
+
+    private AssetUrls? assets;
+
+    string IAssetHost.Asset(string path) => (assets ??= FindAssets()).Asset(path);
+
+    string IAssetHost.AssetSet(string set) => (assets ??= FindAssets()).AssetSet(set);
+
+    // Once per render, and only for an app that uses it.
+    private AssetUrls FindAssets()
+    {
+        const string open = "<meta name=\"nwui-files\" content=\"";
+        var root = (BasePath ?? string.Empty).Trim('/');
+        root = root.Length == 0 ? "/" : "/" + Encode(root) + "/";
+        var start = Page?.IndexOf(open, StringComparison.Ordinal) ?? -1;
+        var end = start < 0 ? -1 : Page!.IndexOf('"', start + open.Length);
+        return new AssetUrls(end < 0 ? root : root + " " + Page!.Substring(start + open.Length, end - start - open.Length));
+    }
+
+    // As the browser has it, and as MapNetWasmUI writes it in the page's <base>. What is encoded already stays.
+    private static string Encode(string path)
+    {
+        const string hex = "0123456789ABCDEF";
+        var result = new StringBuilder(path.Length);
+        var bytes = Encoding.UTF8.GetBytes(path);
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var b = bytes[i];
+            var plain = b == '%'
+                ? i + 2 < bytes.Length && Uri.IsHexDigit((char)bytes[i + 1]) && Uri.IsHexDigit((char)bytes[i + 2])
+                : b > ' ' && b < 127 && "\"<>`{}?#^|\\".IndexOf((char)b) < 0;
+            if (plain)
+            {
+                result.Append((char)b);
+            }
+            else
+            {
+                result.Append('%').Append(hex[b >> 4]).Append(hex[b & 15]);
+            }
+        }
+
+        return result.ToString();
+    }
 
     /// <summary>The node mounted into the page, or null before <c>App.Mount</c>.</summary>
     public HtmlNode? Root { get; private set; }

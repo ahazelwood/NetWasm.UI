@@ -93,3 +93,5 @@ static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTim
 static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
 static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
 static NetWasm.UI.UserTime.Today.get -> System.DateTime
+static NetWasm.UI.Html.Asset(string! path) -> string!
+static NetWasm.UI.TemplateRuntime.AssetSet(string! value) -> string!

@@ -412,6 +412,7 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
   `new URL("…", import.meta.url)`, `url(…)`, `@import`). They get a second address below `v/`, also those of a page
   your host protects by its path: keep secrets out of them. Every other file has only its own address.
   All of `browser/` moves, so a rule your host has for `/browser/*` must name `/v/*/browser/*` instead.
+- **Images and other files in templates**: see [below](#images-and-other-files-in-templates).
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
@@ -455,6 +456,34 @@ location / { try_files $uri /index.html; }
 
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.
+
+### Images and other files in templates
+
+Start the address with `~/`, which is the app's root, and list the file or its folder:
+
+```html
+<img src="~/images/logo.svg" alt="Shop">
+```
+
+```xml
+<NetWasmUIVersionedFile Include="images" />
+```
+
+The image then loads from `v/<version>/images/logo.svg`, and browsers may keep it. A file that isn't listed, the dev server and
+an app without versioned files give the plain address, `/images/logo.svg`. For an app served under `/shop/`, both start with
+`/shop/`. In C#, and for a component's property, use `Asset`: `<Avatar Image="@Asset("images/ann.png")" />`.
+
+- **Where `~/` works:** in `src`, `srcset` and `poster`, in `data` on `<object>`, and in `href` on `<link>` and SVG's `<use>`,
+  `<image>` and `<feImage>`, with code too: `src="~/flags/@(code).svg"`. Not on `<a>`: people keep the address of a link.
+- **A value from a user in a `srcset`** needs `Uri.EscapeDataString`: `srcset="~/img/@(Uri.EscapeDataString(name)).png 2x"`. As in
+  any `srcset`, a space or comma in it would start another image, which may be on another site.
+- **Stylesheets need none of this.** Write `url(images/back.png)`, relative to the stylesheet: publishing finds it, and it needs
+  no item. `~/` means nothing there.
+- **Pages keep their plain address**, also in a listed folder: `~/docs/terms.html` never has a version.
+- **List a folder** and not a pattern like `images\**`: each page carries the list, and a pattern puts every file in it.
+- **Call `Asset` in `Build`**, not in a constructor or a field: before the app starts, it throws.
+- **Each version has new addresses for all listed files**, so it suits icons and small images better than large photos.
+- **Rendering on a server other than ASP.NET Core:** set `ServerRenderOptions.Page` to the client's `index.html`.
 
 ### Tell the user about a new version
 

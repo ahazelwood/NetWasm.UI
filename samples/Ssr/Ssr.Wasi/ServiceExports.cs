@@ -60,6 +60,7 @@ public static partial class ServiceExports
             new ServerRenderOptions
             {
                 Path = request.RequestUri.PathAndQuery,
+                Page = Page(),
                 // The same guarded IQuoteApi as over HTTP, called in the process: no request to itself.
                 Services = Functions.AddTo(new Services(), request),
             });

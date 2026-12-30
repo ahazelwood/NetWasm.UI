@@ -1,1 +1,3 @@
 #nullable enable
+NetWasm.UI.Server.ServerRenderOptions.Page.get -> string?
+NetWasm.UI.Server.ServerRenderOptions.Page.set -> void

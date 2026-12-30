@@ -90,7 +90,7 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         change?.Invoke(dir);
         string[] keep = previous is null ? [] : ["--previous", previous];
         var psi = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir, "--name", "1.0." + build }.Concat(keep))
+        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir, "--name", "1.0." + build, "--include", "images" }.Concat(keep))
         {
             psi.ArgumentList.Add(a);
         }
@@ -181,6 +181,11 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await page.GotoAsync("/shop/");
         // The sample has no route for /shop/: that the app started is what counts.
         await Expect(page.Locator("html[data-app=\"1\"] #page")).ToBeVisibleAsync();
+        // An address from the app's root starts there as well.
+        await page.ClickAsync("#nav-home");
+        await page.ClickAsync("#show-help");
+        await Expect(page.Locator("#help-icon")).ToHaveAttributeAsync("src", $"/shop/v/{VersionOf(site.Folder)}/images/help.svg");
+        await Expect(page.Locator("#help-icon")).ToHaveJSPropertyAsync("naturalWidth", 24);
         Assert.All(site.Requests.Where(r => r.Contains("/browser/", StringComparison.Ordinal)), r => Assert.StartsWith("/shop/v/", r));
         Assert.DoesNotContain(site.Missing, r => !r.EndsWith("favicon.ico", StringComparison.Ordinal));
         Assert.Empty(errors);
@@ -492,6 +497,21 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         Assert.Empty(errors);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_image_in_a_template_loads_from_the_version_if_it_has_one(bool versioned)
+    {
+        site.Folder = versioned ? Versioned("1") : Copy("1");
+        await VisitAsync("1");
+        await page.ClickAsync("#show-help");
+        var image = page.Locator("#help-icon");
+        await Expect(image).ToHaveAttributeAsync("src", versioned ? $"/v/{VersionOf(site.Folder)}/images/help.svg" : "/images/help.svg");
+        await Expect(image).ToHaveJSPropertyAsync("naturalWidth", 24);
+        Assert.Contains(await image.GetAttributeAsync("src"), site.Requests);
+        Assert.Empty(errors);
+    }
+
     [Fact]
     public async Task A_worker_loads_from_the_version()
     {
@@ -634,6 +654,7 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
                 ".wasm" => "application/wasm",
                 ".json" => "application/json",
                 ".css" => "text/css",
+                ".svg" => "image/svg+xml",
                 _ => "text/plain",
             };
             response.Headers["Cache-Control"] = CacheControl(path);
