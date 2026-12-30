@@ -698,7 +698,7 @@ How it works, and its limits:
 The variables of an `@if` condition are different: they always show what matches now. In
 `@if (Selected is { } item) { … } else { … }`, a new `Selected` has the block built again for the new
 `item`, as a row of an `@foreach` is; a change in the same object keeps the block. An `else` can use
-them too, as in C#.
+them too, as in C#. A block whose C# doesn't use them stays as long as the condition holds.
 
 ### Text bodies
 

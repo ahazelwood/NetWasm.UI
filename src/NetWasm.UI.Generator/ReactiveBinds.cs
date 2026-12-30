@@ -372,7 +372,7 @@ internal static class ReactiveBinds
 
                     break;
                 case TForeach { Parts: { } parts } loop:
-                    AddParts(parts.Code, locals);
+                    locals.UnionWith(NameUses.PartsOf(parts.Code));
                     Collect(loop.Body, binds, locals);
                     break;
                 case TForeach loop:
@@ -382,22 +382,6 @@ internal static class ReactiveBinds
                 case TRender { Fallback: { } fallback }:
                     Collect(fallback, binds, locals);
                     break;
-            }
-        }
-    }
-
-    // The variables of a loop that takes its items apart: 'var (key, value)', '(string key, int value)', 'Item? item'.
-    private static void AddParts(string parts, HashSet<string> locals)
-    {
-        foreach (var node in SyntaxFactory.ParseStatement(parts + " = x;").DescendantNodes())
-        {
-            if (node is SingleVariableDesignationSyntax part)
-            {
-                locals.Add(part.Identifier.ValueText);
-            }
-            else if (node is VariableDeclaratorSyntax whole)
-            {
-                locals.Add(whole.Identifier.ValueText);
             }
         }
     }

@@ -364,9 +364,6 @@ internal sealed class Branch
 {
     /// <summary>Null for the final <c>else</c>.</summary>
     public Directive? Condition { get; set; }
-
-    /// <summary>The text of the block, braces included: which names it uses (see <c>TemplateEmitter.EmitIf</c>).</summary>
-    public string Source { get; set; } = string.Empty;
     public List<TNode> Body { get; } = new();
     public int Start { get; set; }
 }

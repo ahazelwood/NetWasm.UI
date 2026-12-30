@@ -25,11 +25,12 @@ public class NewerCSharpTests
             public Dictionary<string, Item> Map { get; } = new();
             public string Text(params ReadOnlySpan<string> parts) => string.Concat(parts!);
             public void Save() { }
+            public Slot? Header { get; set; }
         }
         """;
 
     private const string Types = """
-        global using System; global using System.Collections.Generic; global using System.Linq;
+        global using System; global using System.Collections.Generic; global using System.Linq; global using System.Threading.Tasks;
         global using NetWasm.UI; global using NetWasm.UI.Reactive; global using NetWasm.UI.Dom;
         namespace App;
 
@@ -83,6 +84,90 @@ public class NewerCSharpTests
     [InlineData("@if (Selected is null) { <i>none</i> } else if (Selected.Tags is [_, ..]) { <b>x</b> }")]
     [InlineData("@if (Shape is not (Circle or Square)) { <b>x</b> }")]
     public void An_if(string markup) => Works("<div>" + markup + "</div>");
+
+    // A block that doesn't use the variable compiles as it does without one, and stays while the condition holds.
+    [Theory]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p>No item selected</p> }")]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p class=\"item\">none</p> }")]
+    [InlineData("@if (Selected is { } a && a.Size > 1) { <b>big</b> } else { <a href=\"/\">none</a> }")]
+    [InlineData("@if (Selected is { Size: > 1 } p) { <p>x</p> } else { <p>y</p> }")]
+    [InlineData("@if (Selected is { Size: var n } && n > 1 || Count > 1) { <b>n is big</b> }")]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p>@Items!.Count(item => item.Size > 1)</p> }")]
+    [InlineData("@if (Selected is { } Name && Name.Size > 1) { <b>big</b> } else { <p>@One.Name</p> }")]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p>@One.Name</p> <!-- no item --> }")]
+    [InlineData("@if (Selected is { } item) { <p>An item is selected</p> }")]
+    // Names of members, arguments and types.
+    [InlineData("@if (Selected is { } Name && Name.Size > 1) { <b>big</b> } else { <p>@One?.Name @(One is { Name: \"a\" }) @(One is { Name.Length: 1 })</p> }")]
+    [InlineData("@if (Selected is { } Name && Name.Size > 1) { <b>big</b> } else { <button @onclick=\"Selected = new Item { Name = nameof(Item) }\">x</button> }")]
+    [InlineData("@if (Selected is { } Name && Name.Size > 1) { <b>big</b> } else { <p>@((Name: 1, 2).Item1)</p> }")]
+    [InlineData("@if (Selected is { } Circle && Circle.Size > 1) { <b>big</b> } else { <p>@(Shape is Circle ? 1 : 2) @(new Circle(1).Radius) @(((Circle)Shape!).Radius)</p> }")]
+    // Names that the block declares again.
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p>@foreach (var item in Items!) { <b @key=\"item.Name\">@item.Name</b> }</p> }")]
+    [InlineData("@if (Selected is { } key && key.Size > 1) { <b>big</b> } else { <p>@foreach (var (key, _) in Pairs) { <b @key=\"key\">@key</b> }</p> }")]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <p>@if (One.Next is { } item) { <b>@item.Name</b> }</p> }", "Match(")]
+    [InlineData("@if (Selected is { } c && c.Size > 1) { <b>big</b> } else { <p>@switch (Shape) { case Circle c when c.Radius > 1: <b>@c.Radius</b> default: <i>c</i> }</p> }")]
+    [InlineData("@if (Selected is { } c && c.Size > 1) { <b>big</b> } else { <p>@(Shape is Circle c ? c.Radius : 0) @(Shape switch { Circle c => c.Radius, _ => 0 })</p> }")]
+    [InlineData("@if (Selected is { } t && t.Size > 1) { <b>big</b> } else { <p>@((from t in One.Tags ?? [] let u = t select t + u).Count())</p> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <button @onclick=\"var n = Count; foreach (var i in new[] { 1 }) n += i; Count = n\">x</button> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <button @onclick=\"static int Twice(int n) => n * 2; Count = Twice(1)\">x</button> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <button @onclick=\"try { Save(); } catch (Exception n) { Count = n.HResult; }\">x</button> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <button @onclick=\"foreach (var n in new[] { 1 }) { Count += n; }\">x</button> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <p>@((from a in Items! join n in Items! on a.Size equals n.Size select n.Name).Count())</p> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <p>@((from a in Items! join b in Items! on a.Size equals b.Size into n select n.Count()).Sum())</p> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <p>@((from a in Items! select a.Size into n where n > 1 select n).Count())</p> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <p>@switch (One.Next is { } n ? n.Size : 0) { case 0: <i>n</i> default: <b>x</b> }</p> }")]
+    [InlineData("@if (Selected is { } n && n.Size > 1) { <b>big</b> } else { <p>n: @if (Count > 1) { <b>x</b> } else { <i>n</i> }</p> }")]
+    [InlineData("@if (Selected is { } item && item.Size > 1) { <b>big</b> } else { <Cells><template slot=\"Cell\" context=\"item\"><b>@item.Name</b></template></Cells> }")]
+    [InlineData("@if (Selected is { } tab && tab.Size > 1) { <b>big</b> } else { <div><KeepAlive key=\"@Count\" context=\"tab\"><p>@tab</p></KeepAlive></div> }")]
+    [InlineData("@if (Selected is { } error && error.Size > 1) { <b>big</b> } else { <div><ErrorBoundary><p>x</p><template slot=\"Fallback\"><p>@error.Exception.Message</p></template></ErrorBoundary></div> }")]
+    // Read as text, not as C#.
+    [InlineData("@if (Selected is { } change && change.Size > 1) { <b>big</b> } else { <input @bind=\"One.NameSignal\" @bind:event=\"change\" /> }")]
+    [InlineData("@if (Selected is { } Enter && Enter.Size > 1) { <b>big</b> } else { <input @onkeydown:keys=\"Enter\" @onkeydown=\"Save\" /> }")]
+    public void An_if_whose_block_does_not_use_the_variable(string markup, string? other = null)
+    {
+        var source = Works("<div>" + markup + "</div>", "When(()=>");
+        if (other is null)
+        {
+            Assert.DoesNotContain("Match(()=>", source);
+        }
+    }
+
+    // Wherever the block's C# can use it, the variable is there.
+    [Theory]
+    [InlineData("<p title=\"a @item.Name b\">x</p>")]
+    [InlineData("<p class=\"@(item.Size > 1 ? \"on\" : \"off\")\">x</p>")]
+    [InlineData("<p>@($\"a {item.Name}\")</p>")]
+    [InlineData("<p>@nameof(item)</p>")]
+    [InlineData("<p>@(new { item }.item.Name)</p>")]
+    [InlineData("<p>@(Items!.Count(x => x == item))</p>")]
+    [InlineData("<p>@(Items!.Count(item => item.Size > 1) + item.Size)</p>")]
+    [InlineData("<p>@((from t in item.Tags ?? [] select t).Count())</p>")]
+    [InlineData("<p>@(Shape switch { Item item => 1, _ => item.Size })</p>")]
+    [InlineData("<input @bind=\"item.NameSignal\" />")]
+    [InlineData("<button @onclick=\"item.Size++\">x</button>")]
+    [InlineData("<button @onclick=\"Save(); item.Size = 1\">x</button>")]
+    [InlineData("<button @onclick=\"@(async () => { await Task.Yield(); item.Size++; })\">x</button>")]
+    [InlineData("<button @onclick=\"await Task.Delay(item.Size)\">x</button>")]
+    [InlineData("<button @onclick=\"foreach (var t in item.Tags!) { Count += t.Length; }\">x</button>")]
+    [InlineData("<p>@if (item.Size > 1) { <b>x</b> }</p>")]
+    [InlineData("<p>@if (Count > 1) { <b>x</b> } else { <b>@item.Name</b> }</p>")]
+    [InlineData("<p>@switch (item.Size) { case 1: <b>x</b> }</p>")]
+    [InlineData("<p>@switch (Count) { case var n when n > item.Size: <b>x</b> default: <i>y</i> }</p>")]
+    [InlineData("<p>@switch (Count) { case 1: <b>x</b> default: <i>@item.Name</i> }</p>")]
+    [InlineData("<p>@foreach (var t in item.Tags ?? []) { <b>@t</b> }</p>")]
+    [InlineData("<p>@foreach (var t in Items!) { <b @key=\"(t, item)\">@t.Name</b> }</p>")]
+    [InlineData("<Row Name=\"@item.Name\" />")]
+    [InlineData("<p>@render(item.Name)</p>")]
+    [InlineData("<p>@render(Header) { <b>@item.Name</b> }</p>")]
+    [InlineData("<Cells><template slot=\"Cell\" context=\"cell\"><b>@cell.Name @item.Name</b></template></Cells>")]
+    [InlineData("<div><KeepAlive key=\"@item.Name\"><p>x</p></KeepAlive></div>")]
+    [InlineData("<div><ErrorBoundary><p>x</p><template slot=\"Fallback\"><p>@item.Name</p></template></ErrorBoundary></div>")]
+    public void An_if_whose_block_uses_the_variable(string block) =>
+        Works("<div>@if (Selected is { } item) { " + block + " }</div>", "Match(()=>");
+
+    [Fact]
+    public void A_condition_is_matched_again_with_the_variables_it_uses_itself() =>
+        Works("<div>@if (Selected is not { } item) { <i>none</i> } else if (item.Next is { } next) { <b>@next.Name</b> } else { <p>no item</p> }</div>", "Match(()=>");
 
     [Fact]
     public void An_if_with_a_variable_can_animate_out() =>
@@ -183,7 +268,7 @@ public class NewerCSharpTests
     [InlineData("<Primary Name=\"a\" />")]
     public void A_component(string markup) => Works("<div>" + markup + "</div>");
 
-    private static void Works(string template, string? expected = null)
+    private static string Works(string template, string? expected = null)
     {
         var parse = new CSharpParseOptions(LanguageVersion.Preview);
         const string components = """
@@ -193,6 +278,12 @@ public class NewerCSharpTests
                 public string Name { get; set; } = "";
                 public int[]? Numbers { get; set; }
                 public (int X, string Y) Pair { get; set; }
+                protected override Node Build() => Html.P();
+            }
+
+            public sealed class Cells : Component
+            {
+                public Slot<Item>? Cell { get; set; }
                 protected override Node Build() => Html.P();
             }
 
@@ -213,7 +304,9 @@ public class NewerCSharpTests
                 new[] { new TemplateGenerator().AsSourceGenerator(), new ReactiveGenerator().AsSourceGenerator(), new ReactiveClassGenerator().AsSourceGenerator() },
                 new[] { new InMemoryText(text) },
                 parse,
-                new Options(new() { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\" }))
+                new Options(new() { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\",
+                    // The options of @bind need it; the other templates are compiled without, as most apps are.
+                    ["build_property.NetWasmUIModelBinding"] = template.Contains("@bind:") ? "true" : "false" }))
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var found);
 
         // Warnings in the template count: its author can't change the generated code they'd come from.
@@ -221,13 +314,11 @@ public class NewerCSharpTests
             || (d.Severity == DiagnosticSeverity.Warning && d.Location.GetMappedLineSpan().Path.EndsWith("Host.nwui", StringComparison.Ordinal)))
             .Select(d => d.Id + " " + d.GetMessage()).ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems));
-        if (expected is not null)
-        {
-            var source = string.Concat(output.SyntaxTrees.Single(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal)).ToString().Split('\n')
-                .Where(line => !line.TrimStart().StartsWith("#line", StringComparison.Ordinal))
-                .SelectMany(line => line.Where(c => !char.IsWhiteSpace(c))));
-            Assert.Contains(expected, source);
-        }
+        var source = string.Concat(output.SyntaxTrees.Single(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal)).ToString().Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("#line", StringComparison.Ordinal))
+            .SelectMany(line => line.Where(c => !char.IsWhiteSpace(c))));
+        Assert.Contains(expected ?? string.Empty, source);
+        return source;
     }
 
     private sealed class InMemoryText(string text) : AdditionalText

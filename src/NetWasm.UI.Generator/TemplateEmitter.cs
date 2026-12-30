@@ -4294,16 +4294,16 @@ internal sealed class TemplateEmitter
         for (var i = 0; i < node.Branches.Count; i++)
         {
             var used = new Dictionary<int, List<Directive>>();
-            var code = node.Branches[i].Source;
+            var again = new List<string>();
             for (var j = i; j >= 0; j--)
             {
-                if (declared[j].FindAll(v => UsesName(code, v.Code)) is { Count: > 0 } names)
+                if (declared[j].FindAll(v => IsUsed(node.Branches[i].Body, again, v.Code.TrimStart('@'))) is { Count: > 0 } names)
                 {
                     used[j] = names;
                     any = true;
 
                     // The condition is written again for the block, with the variables it uses itself.
-                    code += "\n" + node.Branches[j].Condition!.Code;
+                    again.Add(node.Branches[j].Condition!.Code);
                 }
             }
 
@@ -4312,6 +4312,9 @@ internal sealed class TemplateEmitter
 
         return any ? all : null;
     }
+
+    private static bool IsUsed(List<TNode> body, List<string> conditions, string name) =>
+        NameUses.In(body, name) || conditions.Exists(c => NameUses.In(c, name));
 
     // Not those of a lambda or of an arm of a switch expression: they end with it.
     internal static List<Directive> VariablesOf(Directive condition)
@@ -4330,22 +4333,6 @@ internal sealed class TemplateEmitter
         }
 
         return result;
-    }
-
-    // A whole word of the code or text: a variable found where there is none only has the block built again with it.
-    private static bool UsesName(string code, string name)
-    {
-        name = name.TrimStart('@');
-        for (var at = code.IndexOf(name, System.StringComparison.Ordinal); at >= 0; at = code.IndexOf(name, at + 1, System.StringComparison.Ordinal))
-        {
-            if ((at == 0 || !CSharpScanner.IsIdentPart(code[at - 1]))
-                && (at + name.Length == code.Length || !CSharpScanner.IsIdentPart(code[at + name.Length])))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // One selector returns which block to show and the values of the variables it uses, and the block is built again when
