@@ -1,4 +1,6 @@
 #nullable enable
+NetWasm.UI.Testing.TestRenderer.DeployNewVersion(bool required = false) -> void
+NetWasm.UI.Testing.TestRenderer.Reloads.get -> int
 NetWasm.UI.Testing.TestRenderer.ResetForm(NetWasm.UI.Testing.TestElement! form) -> void
 NetWasm.UI.Testing.TestRenderer.TimeZone.get -> System.TimeZoneInfo!
 NetWasm.UI.Testing.TestRenderer.TimeZone.set -> void

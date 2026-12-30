@@ -15,8 +15,13 @@ namespace LazyRouting;
 /// </summary>
 public sealed class AppRoot : Component
 {
-    protected override Node Build() =>
-        Div(
+    protected override Node Build()
+    {
+        AppVersion.Watch();
+        return Div(
+            When(() => AppVersion.UpdateAvailable.Value, () =>
+                P(Id("new-version"), "A new version is online. ", Button(Id("reload"), "Reload", OnClick(AppVersion.Reload)))),
+            P(Id("version"), "Version " + (AppVersion.Name ?? "development")),
             Nav(
                 NavLink("/", "active", Id("nav-home"), "Home"),
                 // Preloads the piece when the pointer is over the link or it gets focus, so it's usually there by the click.
@@ -24,7 +29,8 @@ public sealed class AppRoot : Component
                 NavLink("/settings", "active", Id("nav-settings"), "Settings"),
                 NavLink("/users/42", "active", Id("nav-user"), "User 42"),
                 NavLink("/docs/intro", "active", Id("nav-docs"), "Docs")),
-            // A failed load (the network, say) lands here; Retry builds the page again, which loads its piece again.
+            // A failed load (the network, say) lands here; Retry builds the page again, which loads its piece again. A piece of
+            // a version that is no longer online can't load any more: only a reload, which gets the one that is, shows the page.
             Main(ErrorBoundary(
                 () => Div(Routes(
                     () => H1(Id("page"), "Not found"),
@@ -34,23 +40,10 @@ public sealed class AppRoot : Component
                     Route("/users/{id}", LazyPage("user", p => Users.Page(p.Get("id"))).Fallback(Loading)),
                     // A lazy layout: its nested routes are in the piece too.
                     Route("/docs/*", LazyPage("docs", _ => Docs.Layout()).Fallback(Loading), title: "Docs"))),
-                e => Div(P(Id("error"), "Could not load the page: " + e.Message), Button(Id("retry"), "Retry", OnClick(() => Retry(e)))))));
+                e => Div(P(Id("error"), "Could not load the page: " + e.Message), Button(Id("retry"), "Retry", OnClick(() => AppVersion.ReloadOr(e.Reset)))))));
+    }
 
     private static Node Loading() => P(Id("loading"), "Loading…");
-
-    // A piece that fails its integrity check doesn't match this page's main module: the site was deployed again since
-    // the page loaded. Loading it again gets the same new bytes, so only a full reload, which gets the new main module,
-    // can show the page. The host's message is the only sign of it; the browser tests check that it still says so.
-    private static void Retry(BoundaryError error)
-    {
-        if (error.Message.Contains("failed its integrity check", StringComparison.Ordinal))
-        {
-            PageJs.Reload();
-            return;
-        }
-
-        error.Reset();
-    }
 
     // A lazy view in a template: the help panel's code is a piece of its own.
     private static Node Home()

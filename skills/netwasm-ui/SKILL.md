@@ -271,6 +271,12 @@ constant (lowercase letters, digits, hyphens) and the body a lambda written at t
 `Lazy(…)` in a nested lambda whose body uses only the outer lambda's variables doesn't split and doesn't warn: copy
 them into a local first. A failed load goes to the nearest `ErrorBoundary`; `Reset()` retries.
 
+Deployments: `<NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>` for Release publishes into `v/<version>/`, so
+users never run old cached files. `AppVersion.Watch()` in the root component and
+`When(() => AppVersion.UpdateAvailable.Value, …)` with a button that calls `AppVersion.Reload` tell an open page about a new
+version; retry a failed piece with `OnClick(() => AppVersion.ReloadOr(error.Reset))`. See
+`docs/deployment.md`.
+
 ## NetWasm constraints
 
 - **No reflection.** Libraries that use it throw `PlatformNotSupportedException`. Use

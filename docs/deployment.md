@@ -18,7 +18,7 @@ see production sizes.
 ## What to deploy
 
 Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder, or, with
-[versioned files](#versioned-files), `v/` and `nwui.version.txt`.
+[versioned files](#versioned-files), `v/`, `nwui.version.txt` and `nwui.recover.js`.
 The `*.dll` and `*.pdb` files in the publish root are build artifacts and are never downloaded.
 `deployment.json` lists every artifact the runtime may load, with its SHA-256.
 
@@ -404,6 +404,7 @@ cache. The same files give the same version.
 index.html               loads v/3f0c…/app.mjs
 app.mjs, app.css, …      where they were, for pages of your own that use them
 nwui.version.txt         the version that is online
+nwui.recover.js          see below
 v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 ```
 
@@ -416,6 +417,9 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
 - **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
   that aren't there yet.
+- **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
+  fail to load, the script asks which version is online and reloads the page, once.
+  `NetWasmUIVersionRecovery=false` leaves it out.
 
 `MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
@@ -451,6 +455,56 @@ location / { try_files $uri /index.html; }
 
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.
+
+### Tell the user about a new version
+
+A page that stays open keeps running its version. `AppVersion` tells it that another one is online:
+
+```csharp
+AppVersion.Watch();     // when the page is seen again; Watch(TimeSpan.FromMinutes(10)) also asks meanwhile
+return Div(
+    When(() => AppVersion.UpdateAvailable.Value, () =>
+        P("A new version is online. ", Button("Reload", OnClick(AppVersion.Reload)))),
+    …);
+```
+
+- `UpdateRequired` is true when the running version is no longer online, which is so after every deployment for now. A
+  page or worker that isn't loaded yet may then fail.
+- `ReloadOr(error.Reset)` asks now, for example [when a piece fails to load](code-splitting.md#after-a-new-deployment): it
+  reloads the page if another version is online, and else calls what you pass.
+- `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
+  server function answers [`ContractMismatch`](server-functions.md#handle-errors).
+- Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
+- A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
+  the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
+
+In tests, `TestRenderer.DeployNewVersion()` puts another version online.
+
+### Name your versions
+
+`AppVersion.Name` is the running version's name, to show to people:
+
+```razor
+<footer>Version @(AppVersion.Name ?? "development")</footer>
+```
+
+Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`. To choose the name:
+
+```xml
+<NetWasmUIVersionName>2.4.*</NetWasmUIVersionName>
+```
+
+- **A fixed name** has up to 64 letters, digits and `.`, `_`, `+` or `-`: `2.4.1`, a date or a commit. It can come from the
+  build: `dotnet publish -c Release -p:NetWasmUIVersionName="$TAG"`. Only for tags of people
+  you trust: a `;` in one sets other build properties.
+- **`2.4.*` is filled in** as in a .NET `AssemblyVersion`: `2.4.9860.21600` has the days since 1 January 2000 and half the
+  seconds since midnight, in UTC. `2.4.1.*` fills in only the last number, which starts again each day. Numbers go up, but
+  not by one, and publishing the same source again changes the pages.
+- **The folder keeps its own name**, so a name used twice can't bring old files back. Publishing the same files with
+  another name changes only the pages. `AppVersion.Current` is the folder's name.
+
+`Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
+server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
 
 ### Compiling
 
