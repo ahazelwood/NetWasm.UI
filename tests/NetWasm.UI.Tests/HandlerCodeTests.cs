@@ -296,7 +296,7 @@ public class HandlerCodeTests : RendererTest
     public void The_overloads_for_other_delegates_cannot_be_called()
     {
         var blocked = typeof(TemplateRuntime).GetMethods().Where(m => m.Name == "Handler" && m.IsDefined(typeof(ObsoleteAttribute), false)).ToArray();
-        Assert.Equal(2, blocked.Length);
+        Assert.Equal(4, blocked.Length);
         foreach (var method in blocked)
         {
             Assert.True(method.GetCustomAttributes(typeof(ObsoleteAttribute), false).Cast<ObsoleteAttribute>().Single().IsError);

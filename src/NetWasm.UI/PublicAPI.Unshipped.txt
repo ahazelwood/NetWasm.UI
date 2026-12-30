@@ -12,6 +12,16 @@ NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
 NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
 NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Action! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Action<NetWasm.UI.DomEvent>! run) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<NetWasm.UI.DomEvent, System.Delegate!>! make) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Action<T>! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<T, System.Delegate!>! make, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Handler<T, TResult>(System.Func<T, TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Action!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Func<System.Threading.Tasks.Task!>!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Delegate!>! make) -> System.Action!
 static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
 static NetWasm.UI.Html.OnFormReset(NetWasm.UI.Element! control, System.Action! handler) -> System.IDisposable!
 static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
