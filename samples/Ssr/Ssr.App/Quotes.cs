@@ -75,6 +75,12 @@ public sealed class QuoteStore : IQuoteApi
     {
         lock (Added)
         {
+            // The page's lists have no @key, so a quote is its row's key, and a key can't be there twice.
+            if (Array.IndexOf(Current(), quote.Text) >= 0)
+            {
+                throw new ServerFunctionException(ServerFunctionError.InvalidArgument, "That quote is already in the list.");
+            }
+
             if (Added.Count == 10)
             {
                 Added.RemoveAt(0);
