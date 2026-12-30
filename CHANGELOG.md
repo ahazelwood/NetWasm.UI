@@ -175,6 +175,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
   the list for each change. An update that also inserts an item it removed, or has a `Touch(index)`, is still applied row
   by row, so those rows show what changed in them.
+- Realtime: a connection that closes is taken out of its own groups only. The server used to look through every group on
+  the node, so many connections closing at once took time that grew with the square of their number. A connection that
+  joins a group while it closes, or while other code takes it out of that group, no longer keeps getting its events.
 
 ### Fixed
 
