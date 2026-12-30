@@ -398,7 +398,7 @@ Without versioned files, send `no-cache` for everything. The app's own files the
 `dotnet publish` then moves `browser/` into `v/<version>/`, puts a copy of the other files the pages load
 there, and points the pages at that folder. The version is a hash of those files, so a new version has new
 URLs. After a deployment, a visit or a normal reload gets the whole new app; nobody has to clear a
-cache. The same files give the same version.
+cache. The same files give the same version. The templates turn this on for Release.
 
 ```text
 index.html               loads v/3f0c…/app.mjs

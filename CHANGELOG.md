@@ -10,7 +10,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - Versioned files: `NetWasmUIVersionedFiles=true` publishes the files a page loads into `v/<version>/`, so after a
   deployment a normal reload gets the whole new app and hosts can let browsers keep that folder for a year.
-  `MapNetWasmUI` sends the headers. Off by default. See
+  `MapNetWasmUI` sends the headers. The app templates turn it on for Release. Off by default for existing apps. See
   [Versioned files](docs/deployment.md#versioned-files).
 - `AppVersion` tells an open page that another version is online (`Watch`, `UpdateAvailable`, `UpdateRequired`,
   `CheckAsync`, `Reload`, `TryAutoReload`), and `TestRenderer.DeployNewVersion` tests that. An app that passes its own modules
