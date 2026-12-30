@@ -26,6 +26,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   attribute class whose first argument is a type, it says that classes carrying the attribute get a
   settable property for each public property of that type; a bound member chain is typed from it.
   Apps that don't use such an attribute don't change.
+- `@bind` takes a `[Reactive]` property by its own name, without model binding too: `@bind="Draft"`,
+  `@bind="item.Done"` in a loop, and `@bind-Value="Draft"` on a component whose `Value` is a
+  `Signal<T>`. The template binds the signal behind the property, which used to need its generated
+  name (`@bind="DraftSignal"`). That name still works, and a property from a referenced project or
+  package still needs it. Other templates compile to the same code.
+  `@bind="Selected?.Name"` works too: the input is empty while `Selected` is null, and follows it when
+  it changes. A property with a `private set` binds in its own component's template; elsewhere the
+  new error `NWUI006` says why it can't be bound.
 - `samples/Board`: reactive models in one page. Lanes and cards are `[Reactive]` classes in
   `@code`, with `SignalList` and `SignalDictionary` properties and `[Computed]` counts, and the
   editor works on an `[EditModel]` of the card; the page shows its own source. The project site's
