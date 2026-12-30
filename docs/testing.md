@@ -92,6 +92,8 @@ resources and queries start from the server's values.
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
 | `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
 | `TimeZone` | The user's time zone for `UserTime` (UTC unless set). To have it from the first render, use `TestRenderer.RenderIn(timeZone, component)` |
+| `DeployNewVersion(required)` | Put another version online: `AppVersion.UpdateAvailable` becomes true, and with `required`, `UpdateRequired` too |
+| `Reloads` | How often the app loaded the page again with `AppVersion.Reload` or `TryAutoReload` |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 `Find` returns a `TestElement`. It has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`,

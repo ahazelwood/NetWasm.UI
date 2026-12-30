@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost
 {
     public sealed class FakeNode
     {
@@ -278,6 +278,84 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) =>
         (int)Math.Round(TimeZone.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds((long)unixMilliseconds)).TotalMinutes);
+
+    /// <summary>What a check finds (see <see cref="IVersionHost.WatchVersion"/>).</summary>
+    private int versionState;
+
+    private readonly List<VersionWatch> versionWatches = new();
+
+    public string Version { get; } = "0000000000000000";
+
+    /// <summary>How often the page was loaded again.</summary>
+    public int Reloads { get; private set; }
+
+    public void Deploy(bool required)
+    {
+        versionState = required ? 2 : 1;
+        reloadedOnce = false;
+        ReportVersion(versionWatches.FindAll(w => w.Checks));
+    }
+
+    private void ReportVersion(List<VersionWatch> watches)
+    {
+        foreach (var watch in watches)
+        {
+            // One that an earlier report stopped hears nothing, as in the browser.
+            if (!watch.Stopped)
+            {
+                watch.Report(versionState);
+            }
+        }
+    }
+
+    string IVersionHost.CurrentVersion() => Version;
+
+    string IVersionHost.VersionName() => "1.0.0";
+
+    Task<bool> IVersionHost.CheckVersionAsync()
+    {
+        ReportVersion([.. versionWatches]);
+        return Task.FromResult(versionState > 0);
+    }
+
+    Action IVersionHost.WatchVersion(int milliseconds, Action<int> report)
+    {
+        var watch = new VersionWatch(this, report, milliseconds >= 0);
+        versionWatches.Add(watch);
+        return watch.Stop;
+    }
+
+    void IVersionHost.ReloadPage() => Reloads++;
+
+    // The page stays, so the same change of version reloads it once.
+    private bool reloadedOnce;
+
+    bool IVersionHost.ReloadPageOnce()
+    {
+        if (versionState == 0 || reloadedOnce)
+        {
+            return false;
+        }
+
+        reloadedOnce = true;
+        Reloads++;
+        return true;
+    }
+
+    private sealed class VersionWatch(FakeDomHost host, Action<int> report, bool checks)
+    {
+        public bool Checks => checks;
+
+        public Action<int> Report => report;
+
+        public bool Stopped { get; private set; }
+
+        public void Stop()
+        {
+            Stopped = true;
+            host.versionWatches.Remove(this);
+        }
+    }
 
     // The DOM methods a component's later reads or events depend on; the others are only logged.
     private void ApplyCall(FakeNode? node, string method, string[] args)
