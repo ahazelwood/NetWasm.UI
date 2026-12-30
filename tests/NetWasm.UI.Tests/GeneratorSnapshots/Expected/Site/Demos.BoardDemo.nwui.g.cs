@@ -9,7 +9,7 @@ using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
-#line 4 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/BoardDemo.nwui"
  using System.Linq;
 #line hidden
 namespace Site.Demos;
@@ -18,7 +18,7 @@ public partial class BoardDemo : global::NetWasm.UI.Component
 {
     private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-board\"><p class=\"note\"><!--$--> of <!--$--> done</p><div class=\"row\"><input $ placeholder=\"New card\" aria-label=\"New card\"><button $ class=\"btn btn-primary\">Add</button></div></div>", "div,$,$,input,button");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<section class=\"board-lane\"><h3><!--$--> <small><!--$--></small></h3><ul $></ul></section>", "section,$,$,ul");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><input $ type=\"checkbox\" aria-label=\"Done\"><span><!--$--></span><button $ class=\"btn btn-sm btn-ghost\" aria-label=\"Move left\">←</button><button $ class=\"btn btn-sm btn-ghost\" aria-label=\"Move right\">→</button><button $ class=\"btn btn-sm btn-ghost\">Edit</button></li>", "li,input,$,button,button,button").Listen(1, "change", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(4, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(5, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><input $ type=\"checkbox\" aria-label=\"Done\"><span><!--$--></span><button $ class=\"btn btn-sm btn-ghost\" aria-label=\"Move left\">←</button><button $ class=\"btn btn-sm btn-ghost\" aria-label=\"Move right\">→</button><button $ class=\"btn btn-sm btn-ghost\">Edit</button></li>", "li,input,$,button,button,button").Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(4, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(5, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
     private static readonly global::NetWasm.UI.Template __nwT3 = new global::NetWasm.UI.Template("<div class=\"board-editor\"><input $ aria-label=\"Title\"><p class=\"note\"><!--$--></p><div class=\"row\"><button $ class=\"btn btn-primary\">Save</button><button $ class=\"btn\">Revert</button><button $ class=\"btn btn-ghost\">Close</button></div></div>", "div,input,$,button,button,button").Listen(1, "input", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(4, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(5, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
@@ -28,129 +28,137 @@ public partial class BoardDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(1, () => 
-#line 6 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/BoardDemo.nwui"
                      DoneCount
 #line hidden
 ).Text(2, () => 
-#line 6 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                    CardCount
 #line hidden
-).With(3, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 8 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                    Draft
-#line hidden
-) ?? ""), global::NetWasm.UI.Html.On("input", 
-#line 8 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                                     (DomEvent e) => Draft = e.Value
-#line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(4, global::NetWasm.UI.Attr.Toggle("disabled", () => 
+).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
 #line 9 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                   DraftSignal
+#line hidden
+))).With(4, global::NetWasm.UI.Attr.Toggle("disabled", () => 
+#line 10 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                     Draft.Trim().Length == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 9 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                                          Add
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(0, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 11 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 12 "/_/site/Site.App/Demos/BoardDemo.nwui"
                           Lanes
 #line hidden
 , lane => 
-#line 12 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 13 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                           lane.Name
 #line hidden
 , __nwT1, 2, (__nwRow, lane) => __nwRow.Instance.With(3, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 15 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 16 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                       lane.Cards
 #line hidden
 , card => 
-#line 16 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 17 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                                       card.Id
 #line hidden
-, __nwT2, 2, (__nwRow, card) => __nwRow.Instance.With(1, global::NetWasm.UI.Html.Checked(() => 
-#line 17 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                           card.Done
+, __nwT2, 2, (__nwRow, card) => __nwRow.Instance.With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
+#line 18 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                        card.DoneSignal
 #line hidden
-)).With(3, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 19 "/_/site/Site.App/Demos/BoardDemo.nwui"
+))).With(3, global::NetWasm.UI.Attr.Toggle("disabled", () => 
+#line 20 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                                                 card.CurrentLane == Lanes[0]
 #line hidden
 )).With(4, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 20 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 21 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                                                  card.CurrentLane == Lanes[Lanes.Count - 1]
 #line hidden
 )), (__nwRow, card) => { __nwRow.Attr(0, 0, "class", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 16 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 17 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                  card.Done ? "board-card done" : "board-card"
 #line hidden
 )); __nwRow.Text(1, 2, 
-#line 18 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 19 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                card.Title
 #line hidden
 );  }, (__nwRow, card, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 17 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                                                 () => card.Done = !card.Done
-#line hidden
-, __nwEvent); break; case 1: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 19 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                                                                                         () => Move(card, -1)
-#line hidden
-, __nwEvent); break; case 2: global::NetWasm.UI.TemplateRuntime.Invoke(
 #line 20 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                                                                                                        () => Move(card, 1)
+                                                                                                                               global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, __nwEvent); break; case 3: global::NetWasm.UI.TemplateRuntime.Invoke(
+(() => 
+#line 20 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                                                                                         Move(card, -1)
+#line hidden
+), __nwEvent); break; case 1: global::NetWasm.UI.TemplateRuntime.Invoke(
 #line 21 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                       () => Edit(card)
+                                                                                                                                              global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, __nwEvent); break;  } })), (__nwRow, lane) => { __nwRow.Text(0, 1, 
-#line 13 "/_/site/Site.App/Demos/BoardDemo.nwui"
+(() => 
+#line 21 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                                                                                                        Move(card, 1)
+#line hidden
+), __nwEvent); break; case 2: global::NetWasm.UI.TemplateRuntime.Invoke(
+#line 22 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                             global::NetWasm.UI.TemplateRuntime.Handler
+#line hidden
+(() => 
+#line 22 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                       Edit(card)
+#line hidden
+), __nwEvent); break;  } })), (__nwRow, lane) => { __nwRow.Text(0, 1, 
+#line 14 "/_/site/Site.App/Demos/BoardDemo.nwui"
                  lane.Name
 #line hidden
 ); __nwRow.Text(1, 2, 
-#line 13 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                    CountText(lane)
 #line hidden
 );  }), global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 27 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 28 "/_/site/Site.App/Demos/BoardDemo.nwui"
                           Editors
 #line hidden
 , __nwT3, 1, (__nwRow, edit) => __nwRow.Instance.With(1, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 29 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 30 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                               edit.Title
 #line hidden
 ) ?? "")).With(3, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 32 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 33 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                             !edit.IsDirty
 #line hidden
 )).With(4, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 33 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 34 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                 !edit.IsDirty
 #line hidden
 )), (__nwRow, edit) => { __nwRow.Text(0, 2, 
-#line 30 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 31 "/_/site/Site.App/Demos/BoardDemo.nwui"
                               edit.IsDirty ? "Changed: " + string.Join(", ", edit.ChangedMembers) : "No changes"
 #line hidden
 );  }, (__nwRow, edit, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 29 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 30 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                     (DomEvent e) => edit.Title = e.Value
 #line hidden
 , __nwEvent); break; case 1: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 32 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 33 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                                                       Save
 #line hidden
 , __nwEvent); break; case 2: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 33 "/_/site/Site.App/Demos/BoardDemo.nwui"
-                                                                          () => edit.RevertChanges()
-#line hidden
-, __nwEvent); break; case 3: global::NetWasm.UI.TemplateRuntime.Invoke(
 #line 34 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                global::NetWasm.UI.TemplateRuntime.Handler
+#line hidden
+(() => 
+#line 34 "/_/site/Site.App/Demos/BoardDemo.nwui"
+                                                                          edit.RevertChanges()
+#line hidden
+), __nwEvent); break; case 3: global::NetWasm.UI.TemplateRuntime.Invoke(
+#line 35 "/_/site/Site.App/Demos/BoardDemo.nwui"
                                                         Close
 #line hidden
 , __nwEvent); break;  } })).Root;
     }
 
-#line 40 "/_/site/Site.App/Demos/BoardDemo.nwui"
+#line 41 "/_/site/Site.App/Demos/BoardDemo.nwui"
        
     private int next = 1;
     private Card? editing;
