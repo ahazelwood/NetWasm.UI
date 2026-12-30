@@ -384,19 +384,31 @@ would:
 
 - Arguments are read when the event fires, not when the element is built. In a `@foreach` row the
   code can use the loop variable, and is still registered once for the whole list.
-- To use the event, write the lambda: `@onkeydown="e => OnKey(e, post)"`. On a
-  [declared event](#declared-events), code ignores the event's arguments in the same way, so
-  `@onpick="Log(post)"` runs for an `Action<string>`. For a `Func<…>` event, what the call returns
-  is the result.
+- **`e` is the event:** `@onkeydown="OnKey(e, post)"` is `e => OnKey(e, post)`. On a
+  [declared event](#declared-events) it is the event's value, so `@onpick="Log(e)"` gets the string of an
+  `Action<string>`; code that leaves it out, `@onpick="Log(post)"`, runs too. An event with two values needs
+  the lambda. For a `Func<…>` event, what the call returns is the result.
+- **When the name `e` is already taken**, it keeps its meaning, in the whole template: a loop variable, a slot's
+  `context`, an `@ref`, a member or type in `@code` or the code-behind class, a parameter of its primary
+  constructor, or a name from `using static`. Name the event in a lambda then:
+  `@onkeydown="key => OnKey(key, post)"`.
 - **A call that returns a handler is a handler.** `@onclick="MakeHandler(post)"`, where the method
   returns an `Action` or `Action<DomEvent>`, calls it when the element is built and runs the
   result on each event. In a `@foreach` row it is called again for each event, so it must not keep
   state between them. The same goes for an assignment to a delegate, `@onclick="saved = Make()"`,
   unless it assigns `null`. End the value with `;` to run it on each event and drop what it
-  returns: `@onclick="Subscribe(post);"`. A delegate that doesn't fit the event is a build error.
+  returns: `@onclick="Subscribe(post);"`. A delegate that doesn't fit the event is a build error, and
+  so is a handler made from the event, `MakeHandler(e.Key)`: it would exist only after the event.
 - `SaveAsync()` without `await` starts the task and does not look at it again, so a failure after
   its first `await` is lost, as with `() => SaveAsync()`. With `await`, it is thrown as from any
   `async void` method.
+- **A component's `On…` property takes code too**, after the `@` that makes a property's value C#:
+  `<CommandItem OnSelect="@Go(station)" />`, or `OnSelect="@(Close(); Go(station))"` for more than one
+  statement. This also works for components of libraries, and for names that are DOM events, such as
+  `OnSelect`. The property must be an `Action` or `Func` that can be read. Any other property, such as
+  `KeyOf`, gets the value of the expression. When two components of your project share a name and only one
+  has such a property, use the full name in the tag (`<Shop.Picker OnSelect="@Go(item)" />`) or a lambda.
+- `@bind:after="Save(item)"` takes code in the same way.
 - Not code: `busy ? A() : B()` (use `if`), and `new Window()` without a `;`.
 - These need the lambda:
   - an event property without a public `get`, and an `init`-only event on an

@@ -40,6 +40,9 @@ public class LazyComponentGeneratorTests
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
     }
 
+    internal static readonly AnalyzerConfigOptionsProvider ModelBindingOptions =
+        new Options(new() { ["build_property.NetWasmUIModelBinding"] = "true" });
+
     // The runtime's own assemblies only: NetWasm.UI.dll refers to System.Runtime, so CoreLib alone can't compile a
     // class deriving from Component. The test project's other assemblies are left out, so that none of them can add a
     // type named Lazy to a case that expects to find none. Built once, as there are a couple of hundred.
