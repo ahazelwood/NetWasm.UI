@@ -110,7 +110,8 @@ private static async Task RetryAsync(BoundaryError error)
 }
 ```
 
-`samples/LazyRouting` does this.
+`samples/LazyRouting` does this. To let open pages go on loading their own pieces,
+[keep the older version online](deployment.md#keep-older-versions-online).
 
 ## The rules for a call the build can split
 

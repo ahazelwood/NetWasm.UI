@@ -27,9 +27,10 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(folder, "plain.mjs"), Script);
         File.WriteAllText(Path.Combine(folder, "browser", "app.mjs"), Script);
         Compress("browser/app.mjs.br", Script);
-        Directory.CreateDirectory(Path.Combine(folder, Versioned[1..]));
+        Directory.CreateDirectory(Path.Combine(folder, Versioned[1..], "nwui.pages"));
         File.WriteAllText(Path.Combine(folder, Versioned[1..], "app.mjs"), Script);
         Compress(Versioned[1..] + "app.mjs.br", Script);
+        File.WriteAllText(Path.Combine(folder, Versioned[1..], "nwui.pages", "index.html.nwuipage"), "a page");
         Compress("stray.txt.br", "no file of this name without .br");
         File.WriteAllText(Path.Combine(folder, "changed.mjs"), Script);
         Compress("changed.mjs.br", Script.Replace("text", "old!", StringComparison.Ordinal));
@@ -151,6 +152,13 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         using var response = await Get(Versioned + "app.mjs", null, r => r.Headers.TryAddWithoutValidation(header, value));
         Assert.Equal(status, response.StatusCode);
         Assert.True(response.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null });
+    }
+
+    [Fact]
+    public async Task The_pages_kept_for_a_rollback_have_no_address()
+    {
+        using var response = await Get(Versioned + "nwui.pages/index.html.nwuipage", null);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     private void Compress(string path, string text)
