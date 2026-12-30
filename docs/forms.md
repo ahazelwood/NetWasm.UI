@@ -230,6 +230,36 @@ To validate it with a `Form` instead:
 3. Put `FieldAttributes(field)` on the `SelectTrigger`. If that gives the trigger its own `id`,
    label the `SelectContent` with `aria-labelledby` as well.
 
+### Follow a form reset
+
+A `<button type="reset">` or `form.reset()` puts the browser's own inputs back to their initial
+values. A control of your own that keeps its value in a signal isn't told, so what it shows and what
+the form submits can differ. `OnFormReset` tells it:
+
+```csharp
+protected override Node Build()
+{
+    var root = Div(Attr("role", "radiogroup"), …, Input(Type("hidden"), Attr("name", Name), Attr("value", () => value.Value)));
+    OnFormReset(root, () => value.Value = initial);
+    return root;
+}
+```
+
+- Pass any element inside the form, the form itself, or a form control tied to it with `form="id"`. The form is
+  looked up at each reset, so a control that moved follows its new form.
+- The handler runs after the browser has reset its own controls, and not when a `reset` listener
+  prevented the reset. That is a task later: code right after `form.reset()` still reads the old values
+  from the signals.
+- A native input goes back to its `value` attribute, whatever signal it is bound to. Give an input
+  you bind yourself that attribute too (`Attr("value", initial)`), so that both agree.
+- In a template, call it from `OnMount` with the element from `@ref`.
+- It is removed with the component that added it; see
+  [when a listener is removed](components.md#listen-on-the-document-or-window).
+- In tests, `TestRenderer.ResetForm(form)` resets a form.
+
+A form inside a shadow root works when the control is in it too. A script that stops the `reset`
+event in a capture listener on `window` hides the reset.
+
 ## Binding any value with `Model<T>`
 
 A `Model<T>` is a getter and a setter. The binders in `NetWasm.UI.Binding` take one, so a control

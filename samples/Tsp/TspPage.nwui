@@ -15,30 +15,30 @@
 
     <form class="controls" @onsubmit="Solve">
         <label>Points
-            <select id="count" disabled="@(solving.Value)" @onchange="(DomEvent e) => SetCount(e.Value)">
-                <option value="200" selected="@(count.Value == 200)">200</option>
-                <option value="1000" selected="@(count.Value == 1000)">1,000</option>
-                <option value="2000" selected="@(count.Value == 2000)">2,000</option>
-                <option value="5000" selected="@(count.Value == 5000)">5,000</option>
-                <option value="10000" selected="@(count.Value == 10000)">10,000</option>
+            <select id="count" disabled="@(Solving)" @onchange="(DomEvent e) => SetCount(e.Value)">
+                <option value="200" selected="@(Count == 200)">200</option>
+                <option value="1000" selected="@(Count == 1000)">1,000</option>
+                <option value="2000" selected="@(Count == 2000)">2,000</option>
+                <option value="5000" selected="@(Count == 5000)">5,000</option>
+                <option value="10000" selected="@(Count == 10000)">10,000</option>
             </select>
         </label>
         <label>Layout
-            <select id="layout" disabled="@(solving.Value)" @onchange="(DomEvent e) => SetLayout(e.Value)">
+            <select id="layout" disabled="@(Solving)" @onchange="(DomEvent e) => SetLayout(e.Value)">
                 <option value="uniform">Uniform</option>
                 <option value="clusters">Clusters</option>
             </select>
         </label>
         <label>Workers
-            <select id="workers" disabled="@(solving.Value)" @onchange="(DomEvent e) => workers.Value = ParseInt(e.Value)">
+            <select id="workers" disabled="@(Solving)" @onchange="(DomEvent e) => Workers = ParseInt(e.Value)">
                 @foreach (var n in workerChoices)
                 {
-                    <option value="@n" selected="@(n == workers.Value)">@n</option>
+                    <option value="@n" selected="@(n == Workers)">@n</option>
                 }
             </select>
         </label>
         <label>Time
-            <select id="time" disabled="@(solving.Value)" @onchange="(DomEvent e) => seconds.Value = ParseInt(e.Value)">
+            <select id="time" disabled="@(Solving)" @onchange="(DomEvent e) => TimeLimit = ParseInt(e.Value)">
                 <option value="5">5 s</option>
                 <option value="15" selected="true">15 s</option>
                 <option value="60">60 s</option>
@@ -46,23 +46,23 @@
             </select>
         </label>
         <div class="buttons">
-            <button id="new" type="button" disabled="@(solving.Value)" @onclick="NewPoints">New points</button>
-            <button id="solve" type="submit" disabled="@(solving.Value)">Solve</button>
-            <button id="stop" type="button" disabled="@(!solving.Value)" @onclick="Stop">Stop</button>
+            <button id="new" type="button" disabled="@(Solving)" @onclick="NewPoints">New points</button>
+            <button id="solve" type="submit" disabled="@(Solving)">Solve</button>
+            <button id="stop" type="button" disabled="@(!Solving)" @onclick="Stop">Stop</button>
         </div>
     </form>
 
     <div class="board">
         <svg viewBox="0 0 10000 10000" role="img" aria-label="Points and the best tour">
-            <polyline class="tour" points="@tourPoints" stroke-width="@(count.Value > 2000 ? 12 : 24)" />
-            <path class="cities" d="@citiesPath" stroke-width="@(count.Value > 2000 ? 40 : 90)" />
+            <polyline class="tour" points="@TourPoints" stroke-width="@(Count > 2000 ? 12 : 24)" />
+            <path class="cities" d="@CitiesPath" stroke-width="@(Count > 2000 ? 40 : 90)" />
         </svg>
     </div>
 
-    <dl id="stats" class="stats" data-first="@((long)firstLength.Value)" data-best="@((long)bestLength.Value)" data-done="@done">
-        <div><dt>Status</dt><dd id="status">@status</dd></div>
-        <div><dt>First tour</dt><dd id="first">@Distance(firstLength.Value)</dd></div>
-        <div><dt>Best tour</dt><dd id="best">@Distance(bestLength.Value)</dd></div>
+    <dl id="stats" class="stats" data-first="@((long)FirstLength)" data-best="@((long)BestLength)" data-done="@Done">
+        <div><dt>Status</dt><dd id="status">@Status</dd></div>
+        <div><dt>First tour</dt><dd id="first">@Distance(FirstLength)</dd></div>
+        <div><dt>Best tour</dt><dd id="best">@Distance(BestLength)</dd></div>
         <div><dt>Improvement</dt><dd id="improvement">@Improvement()</dd></div>
     </dl>
 
@@ -71,7 +71,7 @@
         <tbody>
             @foreach (var run in runs)
             {
-                <tr @key="run.Index" class="@(run.Best.Value ? "best" : null)">
+                <tr @key="run.Index" class="@(Best == run ? "best" : null)">
                     <td>@(run.Index + 1)</td>
                     <td>@run.Phase</td>
                     <td>@run.Length</td>
@@ -84,7 +84,7 @@
     </table>
 
     <p class="responsive">
-        The workers keep the main thread free: <button id="clicks" type="button" @onclick="() => clicks.Value++">Clicked @clicks times</button>
+        The workers keep the main thread free: <button id="clicks" type="button" @onclick="Clicks++">Clicked @Clicks times</button>
     </p>
     <section class="explain">
         <h2>What is being computed?</h2>
@@ -149,17 +149,21 @@
 @code {
     private const int Size = 10000;
 
-    private readonly Signal<int> count = new(1000);
-    private readonly Signal<int> workers = new(1);
-    private readonly Signal<int> seconds = new(15);
-    private readonly Signal<bool> solving = new(false);
-    private readonly Signal<bool> done = new(false);
-    private readonly Signal<string> citiesPath = new("");
-    private readonly Signal<string> tourPoints = new("");
-    private readonly Signal<string> status = new("");
-    private readonly Signal<double> firstLength = new(0);
-    private readonly Signal<double> bestLength = new(0);
-    private readonly Signal<int> clicks = new(0);
+    [Reactive(1000)] private partial int Count { get; set; }
+    [Reactive(1)] private partial int Workers { get; set; }
+    [Reactive(15)] private partial int TimeLimit { get; set; }
+    [Reactive] private partial bool Solving { get; set; }
+    [Reactive] private partial bool Done { get; set; }
+    [Reactive("")] private partial string CitiesPath { get; set; }
+    [Reactive("")] private partial string TourPoints { get; set; }
+    [Reactive("")] private partial string Status { get; set; }
+    [Reactive] private partial double FirstLength { get; set; }
+    [Reactive] private partial double BestLength { get; set; }
+    [Reactive] private partial int Clicks { get; set; }
+
+    // The worker whose tour is drawn: its row is highlighted.
+    [Reactive] private partial Run? Best { get; set; }
+
     private readonly Signal<IReadOnlyList<Run>> runs = new(new List<Run>());
     private readonly List<int> workerChoices = new();
     private bool clustered;
@@ -179,25 +183,24 @@
             }
         }
 
-        workers.Value = workerChoices[workerChoices.Count - 1] < 4 ? workerChoices[workerChoices.Count - 1] : 4;
+        Workers = workerChoices[workerChoices.Count - 1] < 4 ? workerChoices[workerChoices.Count - 1] : 4;
         Generate();
         OnCleanup(() => cancel?.Cancel());
     }
 
-    private sealed class Run
+    private sealed partial class Run
     {
         public int Index { get; init; }
-        public Signal<string> Phase { get; } = new("starting");
-        public Signal<string> Length { get; } = new("");
-        public Signal<string> Moves { get; } = new("");
-        public Signal<string> Kicks { get; } = new("");
-        public Signal<string> Time { get; } = new("");
-        public Signal<bool> Best { get; } = new(false);
+        [Reactive("starting")] public partial string Phase { get; set; }
+        [Reactive("")] public partial string Length { get; set; }
+        [Reactive("")] public partial string Moves { get; set; }
+        [Reactive("")] public partial string Kicks { get; set; }
+        [Reactive("")] public partial string Time { get; set; }
     }
 
     private void SetCount(string value)
     {
-        count.Value = ParseInt(value);
+        Count = ParseInt(value);
         Generate();
     }
 
@@ -216,7 +219,7 @@
     // Integer coordinates from a seeded generator, so a layout can be found again.
     private void Generate()
     {
-        var n = count.Value;
+        var n = Count;
         var rng = new Rng(seed);
         points = new double[2 * n];
         var centres = new int[16];
@@ -247,13 +250,14 @@
             d.Append('M').Append((int)points[2 * i]).Append(' ').Append((int)points[2 * i + 1]).Append("h0");
         }
 
-        citiesPath.Value = d.ToString();
-        tourPoints.Value = "";
-        firstLength.Value = 0;
-        bestLength.Value = 0;
-        done.Value = false;
+        CitiesPath = d.ToString();
+        TourPoints = "";
+        FirstLength = 0;
+        BestLength = 0;
+        Done = false;
         runs.Value = new List<Run>();
-        status.Value = Distance(n) + " points. Press Solve.";
+        Best = null;
+        Status = Distance(n) + " points. Press Solve.";
     }
 
     private void Solve() => _ = SolveAsync();
@@ -263,37 +267,38 @@
         cancel = new CancellationTokenSource();
         var token = cancel.Token;
         var list = new List<Run>();
-        for (var i = 0; i < workers.Value; i++)
+        for (var i = 0; i < Workers; i++)
         {
             list.Add(new Run { Index = i });
         }
 
         runs.Value = list;
-        tourPoints.Value = "";
-        firstLength.Value = 0;
-        bestLength.Value = 0;
-        done.Value = false;
-        solving.Value = true;
-        status.Value = "Solving with " + list.Count.ToString() + (list.Count == 1 ? " worker…" : " workers…");
+        Best = null;
+        TourPoints = "";
+        FirstLength = 0;
+        BestLength = 0;
+        Done = false;
+        Solving = true;
+        Status = "Solving with " + list.Count.ToString() + (list.Count == 1 ? " worker…" : " workers…");
 
         var tasks = new Task[list.Count];
         for (var i = 0; i < list.Count; i++)
         {
-            tasks[i] = RunAsync(list[i], points, (int)seed + 7919 * i, seconds.Value, token);
+            tasks[i] = RunAsync(list[i], points, (int)seed + 7919 * i, TimeLimit, token);
         }
 
         try
         {
             await Task.WhenAll(tasks);
-            status.Value = token.IsCancellationRequested ? "Stopped." : "Done.";
+            Status = token.IsCancellationRequested ? "Stopped." : "Done.";
         }
         catch (Exception e)
         {
-            status.Value = "Failed: " + e.Message;
+            Status = "Failed: " + e.Message;
         }
 
-        solving.Value = false;
-        done.Value = true;
+        Solving = false;
+        Done = true;
     }
 
     private async Task RunAsync(Run run, double[] cities, int runSeed, int time, CancellationToken token)
@@ -307,32 +312,29 @@
         }
         catch (OperationCanceledException)
         {
-            run.Phase.Value = "stopped";
+            run.Phase = "stopped";
         }
     }
 
     private void Show(Run run, TourUpdate update, double[] cities)
     {
-        run.Phase.Value = update.Done ? "done" : update.Phase;
-        run.Length.Value = Distance(update.Length);
-        run.Moves.Value = update.Moves.ToString();
-        run.Kicks.Value = update.Kicks.ToString();
-        run.Time.Value = Seconds(update.ElapsedMs);
-        if (firstLength.Value == 0)
+        run.Phase = update.Done ? "done" : update.Phase;
+        run.Length = Distance(update.Length);
+        run.Moves = update.Moves.ToString();
+        run.Kicks = update.Kicks.ToString();
+        run.Time = Seconds(update.ElapsedMs);
+        if (FirstLength == 0)
         {
-            firstLength.Value = update.Length;
+            FirstLength = update.Length;
         }
 
-        if (bestLength.Value != 0 && update.Length >= bestLength.Value)
+        if (BestLength != 0 && update.Length >= BestLength)
         {
             return;
         }
 
-        bestLength.Value = update.Length;
-        foreach (var r in runs.Value)
-        {
-            r.Best.Value = r == run;
-        }
+        BestLength = update.Length;
+        Best = run;
 
         var order = update.Order;
         var p = new StringBuilder(order.Length * 10 + 10);
@@ -342,19 +344,19 @@
             p.Append((int)cities[2 * c]).Append(',').Append((int)cities[2 * c + 1]).Append(' ');
         }
 
-        tourPoints.Value = p.ToString();
+        TourPoints = p.ToString();
     }
 
     private void Stop() => cancel?.Cancel();
 
     private string Improvement()
     {
-        if (firstLength.Value == 0)
+        if (FirstLength == 0)
         {
             return "–";
         }
 
-        var tenths = (int)((firstLength.Value - bestLength.Value) * 1000 / firstLength.Value);
+        var tenths = (int)((FirstLength - BestLength) * 1000 / FirstLength);
         return (tenths / 10).ToString() + "." + (tenths % 10).ToString() + " %";
     }
 

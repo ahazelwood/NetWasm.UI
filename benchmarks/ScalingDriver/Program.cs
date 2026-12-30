@@ -19,15 +19,15 @@ var type = engine == "firefox" ? pw.Firefox : pw.Chromium;
 await using var browser = await type.LaunchAsync(new() { Headless = true });
 Console.WriteLine($"{engine} {browser.Version}, {runs} runs, microseconds");
 
-foreach (var name in new[] { "subscribers", "channel", "list", "memory", "menu" })
+// All the cases: a page for each kind. With a filter: the cases whose name has it, as in WasmBench, in one page.
+var ran = false;
+foreach (var cases in filter.Length == 0 ? new[] { "subscribers:", "channel:", "list:", "memory:", "menu:" } : [filter])
 {
-    // "list" or "list: sort", as WasmBench takes them.
-    if (Wanted(name) || filter.StartsWith(name + ":", StringComparison.Ordinal))
-    {
-        await using var context = await browser.NewContextAsync();
-        var page = await Open(context, "/", index);
-        Console.Write(await page.EvaluateAsync<string>("([name, runs]) => bench.cases(name, runs)", new object[] { filter.StartsWith(name + ":", StringComparison.Ordinal) ? filter : name + ":", runs }));
-    }
+    await using var context = await browser.NewContextAsync();
+    var page = await Open(context, "/", index);
+    var lines = await page.EvaluateAsync<string>("([name, runs]) => bench.cases(name, runs)", new object[] { cases, runs });
+    ran |= lines.Length > 0;
+    Console.Write(lines);
 }
 
 foreach (var (name, path, sizes) in new (string, string, int[])[]
@@ -64,7 +64,20 @@ foreach (var size in Wanted("hydration") ? new[] { 1_000, 10_000 } : [])
     Console.WriteLine($"{size}\thydration\t{Line(times)}");
 }
 
-bool Wanted(string name) => name.Contains(filter, StringComparison.Ordinal);
+if (!ran)
+{
+    Console.Error.WriteLine($"No case has \"{filter}\" in its name.");
+    return 1;
+}
+
+return 0;
+
+bool Wanted(string name)
+{
+    var wanted = name.Contains(filter, StringComparison.Ordinal);
+    ran |= wanted;
+    return wanted;
+}
 
 static string Line(IEnumerable<double> times)
 {
