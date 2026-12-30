@@ -1,0 +1,38 @@
+<Project>
+  <!-- Versioned files (opt-in): after publish, moves browser\ and copies the other files the pages load into
+       v\<version>\, a folder named by their contents, and points the pages at it. A new version then has new URLs, so a
+       browser never mixes it with files of an earlier one in its cache, and the host can let browsers keep v/ for a year.
+       NetWasmUIVersionedFiles=true       enables it.
+       NetWasmUIVersionedFile items       more files or folders (paths in the published site), for files a script loads by a
+                                          name it makes up as it runs, e.g. <NetWasmUIVersionedFile Include="lang" />. -->
+  <Target Name="_NwUiFindVersionsNode">
+    <PropertyGroup>
+      <_NwUiVersionsNode>$(NetWasmUIPrerenderNode)</_NwUiVersionsNode>
+      <_NwUiVersionsNode Condition="'$(_NwUiVersionsNode)' == '' and '$(NetWasmRunNodeCommand)' != '' and Exists('$(NetWasmRunNodeCommand)')">$(NetWasmRunNodeCommand)</_NwUiVersionsNode>
+      <_NwUiVersionsNode Condition="'$(_NwUiVersionsNode)' == ''">node</_NwUiVersionsNode>
+      <_NwUiVersionsDir>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)').TrimEnd('\/'))</_NwUiVersionsDir>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="NetWasmUIVersionFiles" AfterTargets="Publish" DependsOnTargets="NetWasmUIInjectPreloads;_NwUiFindVersionsNode"
+          Condition="'$(NetWasmUIVersionedFiles)' == 'true' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
+    <PropertyGroup>
+      <_NwUiVersionsArgs>--dir &quot;$(_NwUiVersionsDir)&quot;</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIPrerenderHtml)' != ''">$(_NwUiVersionsArgs) --html &quot;$(NetWasmUIPrerenderHtml)&quot;</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIPrerenderBasePath)' != ''">$(_NwUiVersionsArgs) --base &quot;$(NetWasmUIPrerenderBasePath)&quot;</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIPrerender)' == 'true' and '$(NetWasmUIHydrate)' == 'true'">$(_NwUiVersionsArgs) --hydrate</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'@(NetWasmUIVersionedFile)' != ''">$(_NwUiVersionsArgs) @(NetWasmUIVersionedFile->'--include &quot;%(Identity)&quot;', ' ')</_NwUiVersionsArgs>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; $(_NwUiVersionsArgs)"
+          CustomWarningRegularExpression="^NetWasm\.UI versions warning:" CustomErrorRegularExpression="^NetWasm\.UI versions error:"
+          StandardOutputImportance="normal" />
+    <!-- For prerendering, which runs the app from its new place. -->
+    <ReadLinesFromFile File="$(_NwUiVersionsDir)\nwui.version.txt">
+      <Output TaskParameter="Lines" ItemName="_NwUiVersionLine" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_NwUiVersionLines>@(_NwUiVersionLine)</_NwUiVersionLines>
+      <NetWasmUIVersion>$(_NwUiVersionLines.Substring(0, 16))</NetWasmUIVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

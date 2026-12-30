@@ -1,0 +1,320 @@
+// NetWasm.UI versioned files (NetWasmUIVersionedFiles; see NetWasm.UI.Versions.targets and docs/deployment.md).
+//
+// Moves browser/ and copies the other files the pages load into v/<version>/, a folder named by their contents, and points
+// the published pages at it. A host can then let browsers keep that folder forever: a new version has new URLs.
+//
+//   node versions.mjs --dir <publish dir> [--html index.html] [--base /app/] [--include <file or folder>]... [--hydrate]
+//
+// The first line of nwui.version.txt is the current version, which the targets read.
+
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from "./pages.mjs";
+
+const VERSION = /^[0-9a-f]{16}$/;
+const LIST_FILE = "nwui.version.txt";
+const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
+// The version folder in a URL this script wrote before: after a quote or a slash.
+const VERSIONED_URL = /(["'/])v\/[0-9a-f]{16}\//g;
+
+class PublishError extends Error {}
+
+function parseArgs(argv) {
+  const out = { include: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const name = argv[i].slice(2);
+    if (!argv[i].startsWith("--")) continue;
+    const next = argv[i + 1];
+    const value = next === undefined || next.startsWith("--") ? true : (i++, next);
+    if (name === "include") { if (value !== true) out.include.push(value); }
+    else out[name] = value;
+  }
+  return out;
+}
+
+const text = v => (v === undefined || v === true ? "" : String(v));
+
+function warn(message) {
+  console.log(`NetWasm.UI versions warning: ${message}`);
+}
+
+// ---- files ----
+
+// Every file below `dir` as a path with slashes, without the folders `skip` names (paths from `dir`).
+function filesIn(dir, skip = () => false, from = "") {
+  const found = [];
+  for (const e of readdirSync(join(dir, from), { withFileTypes: true })) {
+    const path = from + e.name;
+    if (e.isDirectory()) { if (!skip(path)) found.push(...filesIn(dir, skip, path + "/")); }
+    else if (e.isFile()) found.push(path);
+  }
+  return found;
+}
+
+const generated = path => path === "browser" || path === "v";
+const isScript = path => /\.m?js$/i.test(path);
+const isPage = path => /\.html?$/i.test(path);
+const removeFolder = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+
+function write(file, content) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+  // Compressed copies of what the file was before.
+  for (const extension of [".br", ".gz"]) rmSync(file + extension, { force: true });
+}
+
+function moveFolder(from, to) {
+  try {
+    renameSync(from, to);
+  } catch {
+    // Windows refuses while a scanner has a file open: copy instead.
+    cpSync(from, to, { recursive: true });
+    removeFolder(from);
+  }
+}
+
+// ---- URLs ----
+
+// Resolves the URLs of a page or file to the published files they name. `root` is the path the site is served under.
+function resolver(dir, root) {
+  const origin = "http://nwui.invalid";
+  return {
+    root,
+    urlOf: path => origin + root + path.split("/").map(encodeURIComponent).join("/"),
+    // { path, suffix } of an existing file of the site; null for anything else.
+    resolve(ref, from) {
+      if (/^\s*([a-z][a-z0-9+.-]*:|\/\/|#|\?|$)/i.test(ref)) return null;
+      let url, path;
+      try {
+        url = new URL(ref, from);
+        path = decodeURIComponent(url.pathname);
+      } catch { return null; }
+      if (url.origin !== origin || !path.startsWith(root)) return null;
+      path = path.slice(root.length);
+      // An encoded slash or backslash can hide a "..", which would leave the site's folder.
+      if (path.includes("\\") || path.split("/").some(s => s === "" || s === "." || s === "..")) return null;
+      const file = join(dir, path);
+      if (!existsSync(file) || !statSync(file).isFile()) return null;
+      return { path, suffix: url.search + url.hash };
+    },
+  };
+}
+
+const encodePath = path => path.split("/").map(s => encodeURIComponent(s).replace(/%40/g, "@")).join("/");
+
+// The URL of `path` in the style of the one it replaces: absolute, or relative to the folder `from`.
+function sameStyle(ref, root, from, target) {
+  if (ref.trimStart().startsWith("/")) return root + encodePath(target.path) + target.suffix;
+  const to = posix.relative(from, target.path);
+  return (ref.startsWith("./") && !to.startsWith("../") ? "./" : "") + encodePath(to) + target.suffix;
+}
+
+// ---- references: each function calls map(url) for the URLs it knows, and puts what it returns in their place ----
+
+function mapScript(source, map) {
+  return source
+    .replace(/(\b(?:from|import)\s*|\bimport\s*\(\s*)(["'])((?:\.{0,2}\/)[^"'\n]*)\2/g, (_, before, q, ref) => before + q + map(ref) + q)
+    .replace(/(\bnew\s+URL\s*\(\s*)(["'])([^"'\n]+)\2(\s*,\s*import\.meta\.url)/g, (_, before, q, ref, after) => before + q + map(ref) + q + after);
+}
+
+function mapStyles(source, map) {
+  return source
+    .replace(/(\burl\(\s*)(["']?)([^"')\s]+)\2(\s*\))/gi, (_, before, q, ref, after) => before + q + map(ref) + q + after)
+    .replace(/(@import\s+)(["'])([^"'\n]+)\2/gi, (_, before, q, ref) => before + q + map(ref) + q);
+}
+
+const ATTRIBUTES = `(?:"[^"]*"|'[^']*'|[^'">])*`;
+const TAGS = new RegExp(`<!--[\\s\\S]*?-->|(<script\\b${ATTRIBUTES}>)([\\s\\S]*?)(</script\\s*>)|<link\\b${ATTRIBUTES}>`, "gi");
+const LINKED = /^(stylesheet|modulepreload|preload|prefetch|icon|mask-icon|apple-touch-icon)$/i;
+
+function attribute(tag, name) {
+  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
+  return m ? m[1] ?? m[2] ?? m[3] : null;
+}
+
+function mapAttribute(tag, name, map) {
+  return tag.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i"), (all, before, a, b, c) => {
+    const ref = a ?? b ?? c;
+    const mapped = map(ref, tag);
+    return mapped === ref ? all : `${before}"${mapped}"`;
+  });
+}
+
+function mapPage(html, map) {
+  return html.replace(TAGS, (all, open, body, close) => {
+    if (open !== undefined) {
+      if (attribute(open, "src") !== null) return mapAttribute(open, "src", map) + body + close;
+      return /^module$/i.test(attribute(open, "type") ?? "") ? open + mapScript(body, ref => map(ref, open)) + close : all;
+    }
+    if (all.startsWith("<!--")) return all;
+    return (attribute(all, "rel") ?? "").split(/\s+/).some(r => LINKED.test(r)) ? mapAttribute(all, "href", map) : all;
+  });
+}
+
+function versionFolders(dir) {
+  const v = join(dir, "v");
+  if (!existsSync(v)) return [];
+  const names = readdirSync(v);
+  const other = names.find(n => !VERSION.test(n));
+  if (other) {
+    throw new PublishError(`the app has a folder 'v' of its own (v/${other}). Versioned files use that folder: rename yours.`);
+  }
+  return names;
+}
+
+// ---- publish ----
+
+function publish(a, dir) {
+  if (!existsSync(join(dir, "browser", "deployment.json"))) {
+    throw new PublishError(`no app in '${join(dir, "browser")}'.`);
+  }
+  const old = versionFolders(dir);
+  const all = filesIn(dir, generated);
+  const unversioned = s => s.replace(VERSIONED_URL, "$1");
+  const pages = new Map(all.filter(isPage).map(p => [p, unversioned(readFileSync(join(dir, p), "utf8"))]));
+  const mainPage = text(a.html) === "" ? "index.html" : relative(dir, resolve(dir, a.html)).split(sep).join("/");
+  const main = pages.get(mainPage);
+  const root = normalizeBase(main === undefined ? "" : documentBase(main) || text(a.base)) + "/";
+  const site = resolver(dir, root);
+
+  // What the pages load, and what those files load. The rest of the site keeps its URLs, and only its URLs: a file the host
+  // protects by its path must not get a second one.
+  const versioned = new Map();   // path -> its content in the version's folder, null for the file as it is
+  const queue = [];
+  const add = path => {
+    if (versioned.has(path) || path.startsWith("browser/") || isPage(path)) return;
+    versioned.set(path, null);
+    queue.push(path);
+  };
+  const isVersioned = path => path.startsWith("browser/") || versioned.has(path);
+  const pageUrl = path => new URL(documentBase(pages.get(path)) || site.urlOf(path), site.urlOf("")).href;
+
+  for (const [path, html] of pages) {
+    mapPage(html, ref => {
+      const target = site.resolve(ref, pageUrl(path));
+      if (target) add(target.path);
+      return ref;
+    });
+  }
+  for (const item of a.include) {
+    const path = item.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    const files = all.filter(f => f === path || f.startsWith(path + "/"));
+    if (files.length === 0) throw new PublishError(`NetWasmUIVersionedFile '${item}' names no file or folder of the published site.`);
+    files.forEach(add);
+  }
+
+  for (let i = 0; i < queue.length; i++) {
+    const path = queue[i];
+    const script = isScript(path);
+    if (!script && !/\.css$/i.test(path)) continue;
+    const before = readFileSync(join(dir, path), "utf8");
+    // The folder has the site's layout, so a relative URL stays right; an absolute one becomes relative.
+    const map = ref => {
+      const target = site.resolve(ref, site.urlOf(path));
+      if (!target || isPage(target.path)) return ref;
+      add(target.path);
+      if (!ref.startsWith("/")) return ref;
+      const to = posix.relative(posix.dirname(path), target.path);
+      return (to.startsWith("../") ? "" : "./") + encodePath(to) + target.suffix;
+    };
+    const source = unversioned(before);
+    const after = script ? mapScript(source, map) : mapStyles(source, map);
+    if (after !== before) versioned.set(path, after);
+    if (script) checkScript(path, after);
+  }
+  if (a.hydrate) versioned.set(HYDRATE_FILE, compactScript("hydrate.js"));
+
+  for (const [path, html] of pages) {
+    mapPage(html, (ref, tag) => {
+      const target = attribute(tag, "integrity") === null ? null : site.resolve(ref, pageUrl(path));
+      if (target && typeof versioned.get(target.path) === "string") {
+        throw new PublishError(`${path}: '${ref}' has an integrity attribute, but its URLs change with the version. Remove the attribute.`);
+      }
+      return ref;
+    });
+  }
+
+  // The scripts that keep their URLs too, for pages that aren't in the publish folder (a server's own): they load the app
+  // from the version's folder.
+  const rootScripts = new Map();
+  for (const path of all.filter(isScript)) {
+    const before = readFileSync(join(dir, path), "utf8");
+    rootScripts.set(path, { before, source: unversioned(before) });
+  }
+
+  const version = hash(dir, versioned, main === undefined ? "" : strip(main).replace(PRELOAD_BLOCK, "").trimEnd());
+
+  // Everything is read and checked: from here on, the folder changes.
+  const target = join(dir, "v", version);
+  for (const name of old) removeFolder(join(dir, "v", name));
+  for (const [path, content] of versioned) {
+    if (content !== null) { write(join(target, path), content); continue; }
+    mkdirSync(dirname(join(target, path)), { recursive: true });
+    for (const extension of ["", ".br", ".gz"]) {
+      if (existsSync(join(dir, path + extension))) cpSync(join(dir, path + extension), join(target, path + extension));
+    }
+  }
+  mkdirSync(target, { recursive: true });
+  moveFolder(join(dir, "browser"), join(target, "browser"));
+
+  // The files moved, so what a URL names is decided by the list of paths and not by looking for the file.
+  const moved = resolver(target, root);
+  const inFolder = (ref, from, folder, only) => {
+    const t = moved.resolve(ref, from);
+    return t && isVersioned(t.path) && only(t.path) ? sameStyle(ref, root, folder, { path: `v/${version}/${t.path}`, suffix: t.suffix }) : ref;
+  };
+  for (const [path, { before, source }] of rootScripts) {
+    const after = mapScript(source, ref => {
+      const to = inFolder(ref, site.urlOf(path), posix.dirname(path), p => p.startsWith("browser/"));
+      return to.startsWith("v/") ? "./" + to : to;
+    });
+    if (after !== before) write(join(dir, path), after);
+  }
+  for (const [path, html] of pages) {
+    const url = pageUrl(path);
+    const folder = posix.dirname(decodeURIComponent(new URL(".", url).pathname).slice(root.length) + "x");
+    const after = mapPage(html, (ref, tag) => {
+      const to = inFolder(ref, url, folder, () => true);
+      const bare = /^<script/i.test(tag) && attribute(tag, "src") === null;
+      return bare && to !== ref && to.startsWith("v/") ? "./" + to : to;
+    });
+    write(join(dir, path), after);
+  }
+
+  write(join(dir, LIST_FILE), version + "\n");
+  console.log(`NetWasm.UI versions: ${version}`);
+}
+
+// What can't be followed: a URL that is only known when the script runs.
+function checkScript(path, source) {
+  const rest = source.replace(/\bnew\s+URL\s*\(\s*(["'])[^"'\n]+\1\s*,\s*import\.meta\.url/g, "");
+  if (/(["'`])(?:(?!\1)[^\n])*\bbrowser\//.test(mapScript(rest, () => ""))) {
+    warn(`${path} has a URL below browser/ that isn't in an import. That folder moves to the version's folder: import it, or resolve it with new URL("./browser/…", import.meta.url).`);
+  }
+  if (/\bimport\s*\(\s*[^"'\s]/.test(rest) || /\bimport\.meta\.url\b/.test(rest)) {
+    warn(`${path} loads a file whose name is only known when it runs. If the file is the app's own, add it: <NetWasmUIVersionedFile Include="its folder" />.`);
+  }
+}
+
+// The version: a hash of the paths and contents of the versioned files and of the page, so any change makes a new one, and
+// the same input the same one.
+function hash(dir, versioned, page) {
+  const entries = [...versioned].map(([path, content]) => [path, content ?? readFileSync(join(dir, path))]);
+  for (const path of filesIn(join(dir, "browser"))) entries.push([`browser/${path}`, readFileSync(join(dir, "browser", path))]);
+  entries.push(["", page]);
+  entries.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const total = createHash("sha256");
+  for (const [path, content] of entries) total.update(`${createHash("sha256").update(content).digest("hex")} ${path}\n`);
+  return total.digest("hex").slice(0, 16);
+}
+
+const args = parseArgs(process.argv.slice(2));
+try {
+  const dir = resolve(text(args.dir) || ".");
+  publish(args, dir);
+} catch (e) {
+  if (!(e instanceof PublishError)) throw e;
+  console.log(`NetWasm.UI versions error: ${e.message}`);
+  process.exitCode = 1;
+}

@@ -310,7 +310,8 @@ file = i32 id, f64 size, f64 lastModified (ms since 1970, UTC; NaN when unknown)
 ## Prerendering
 
 The user-facing side is in [Prerendering](deployment.md#prerendering).
-`NetWasm.UI.Prerender.targets` runs after `Publish` and after the preload injection. It calls
+`NetWasm.UI.Prerender.targets` runs after `Publish`, the preload injection and, if enabled,
+`NetWasm.UI.Versions.targets` ([versioned files](deployment.md#versioned-files)). It calls
 `build/prerender.mjs` in Node once for all routes.
 
 1. **Parent process.** It reads the published page, removes any earlier
