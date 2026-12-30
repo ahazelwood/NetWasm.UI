@@ -417,7 +417,7 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
   that aren't there yet.
 
-`MapNetWasmUI` sends `no-cache` for every file. On other hosts, set the headers above:
+`MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
 ```nginx
 # nginx

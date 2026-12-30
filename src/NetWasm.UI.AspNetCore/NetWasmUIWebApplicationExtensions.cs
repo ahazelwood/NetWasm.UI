@@ -144,10 +144,14 @@ public static class NetWasmUIWebApplicationExtensions
         {
             FileProvider = files,
             ContentTypeProvider = precompressed ?? (IContentTypeProvider)types,
-            // The app's files keep their names between builds: revalidate (cheap 304s) instead of caching stale code.
+            // Files that keep their names between builds: revalidate (cheap 304s) instead of caching stale code. A
+            // version's folder (NetWasmUIVersionedFiles) is named by its contents, so its files never change. An error about one
+            // (a range or a condition that can't be met) must not be kept in its place.
             OnPrepareResponse = ctx =>
             {
-                ctx.Context.Response.Headers.CacheControl = "no-cache";
+                ctx.Context.Response.Headers.CacheControl = ctx.Context.Response.StatusCode < 400 && IsVersioned(ctx.Context.Request.Path.Value!)
+                    ? "public, max-age=31536000, immutable"
+                    : "no-cache";
                 precompressed?.Prepare(ctx.Context);
             },
         });
@@ -179,6 +183,12 @@ public static class NetWasmUIWebApplicationExtensions
             await RenderPageAsync(context, page, render, options, admission);
         });
     }
+
+    // "/v/", the 16 lower-case hexadecimal digits of a version and "/", as build/versions.mjs names the folder. Exactly that:
+    // a file of the app's own in a folder called v may change.
+    internal static bool IsVersioned(string path) =>
+        path.Length > 20 && path.StartsWith("/v/", StringComparison.Ordinal) && path[19] == '/'
+        && !path.AsSpan(3, 16).ContainsAnyExcept("0123456789abcdef");
 
     private static async Task RenderPageAsync(
         HttpContext context,
