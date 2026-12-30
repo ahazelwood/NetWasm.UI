@@ -81,10 +81,10 @@
             <MenuTrigger class="menu-trigger">Options</MenuTrigger>
             <MenuContent SideOffset="@(4.0)" CollisionPadding="@(8.0)">
                 <MenuLabel class="ui-menu-label">File</MenuLabel>
-                <MenuItem id="menu-new" OnSelect="@(e => MenuLog.Value += "new ")">New</MenuItem>
+                <MenuItem id="menu-new" OnSelect="@(MenuLog.Value += "new ")">New</MenuItem>
                 <MenuItem id="menu-open" Disabled="@true">Open…</MenuItem>
-                <MenuItem id="menu-save" OnSelect="@(e => MenuLog.Value += "save ")">Save</MenuItem>
-                <MenuItem id="menu-share" OnSelect="@(e => MenuLog.Value += "share ")">Share</MenuItem>
+                <MenuItem id="menu-save" OnSelect="@(MenuLog.Value += "save ")">Save</MenuItem>
+                <MenuItem id="menu-share" OnSelect="@(MenuLog.Value += "share ")">Share</MenuItem>
                 <MenuSeparator />
                 <MenuCheckboxItem id="menu-wrap" @bind-Checked="WordWrap">
                     <MenuItemIndicator>✓</MenuItemIndicator>

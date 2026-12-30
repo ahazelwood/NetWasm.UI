@@ -8,6 +8,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: a component's `On…` property takes code to run, without `_ =>`:
+  `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
+  does the same. A call that returns a handler is still a handler.
+- Templates: code to run on an event can use the event as `e`, without `e =>`: `@onkeydown="OnKey(e, post)"`.
+  A loop variable or member of your own called `e` keeps its meaning. See "Code as a handler" in docs/templates.md.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
@@ -20,6 +25,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   attribute class whose first argument is a type, it says that classes carrying the attribute get a
   settable property for each public property of that type; a bound member chain is typed from it.
   Apps that don't use such an attribute don't change.
+- `@bind` takes a `[Reactive]` property by its own name, without model binding too: `@bind="Draft"`,
+  `@bind="item.Done"` in a loop, and `@bind-Value="Draft"` on a component whose `Value` is a
+  `Signal<T>`. The template binds the signal behind the property, which used to need its generated
+  name (`@bind="DraftSignal"`). That name still works, and a property from a referenced project or
+  package still needs it. Other templates compile to the same code.
+  `@bind="Selected?.Name"` works too: the input is empty while `Selected` is null, and follows it when
+  it changes. A property with a `private set` binds in its own component's template; elsewhere the
+  new error `NWUI006` says why it can't be bound.
 - `samples/Board`: reactive models in one page. Lanes and cards are `[Reactive]` classes in
   `@code`, with `SignalList` and `SignalDictionary` properties and `[Computed]` counts, and the
   editor works on an `[EditModel]` of the card; the page shows its own source. The project site's
@@ -158,12 +171,19 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Primitives: building a `Select` with thousands of options no longer takes memory that grows with the square of their
   number. Opening a long `Select`, `Combobox` or `MultiCombobox`, or selecting another option in it, no longer looks
   through the list once for each option.
+- `SignalList<T>`: an update with many inserts or removals far from the end of a long list, such as a `RemoveAll` of
+  half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
+  the list for each change. An update that also inserts an item it removed, or has a `Touch(index)`, is still applied row
+  by row, so those rows show what changed in them.
 
 ### Fixed
 
 - An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
   formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
   one can also catch its exception on every update, not only the first time.
+- Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
+  several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
+  and a lambda no longer gives CS0201.
 - Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
   number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
   unless the user changed them. Handlers that don't read the event, such as

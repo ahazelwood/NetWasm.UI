@@ -327,7 +327,7 @@ A dropdown menu of actions, with optional checkbox and radio items:
     <MenuTrigger>Options</MenuTrigger>
     <MenuContent SideOffset="@(4.0)">
         <MenuLabel>File</MenuLabel>
-        <MenuItem OnSelect="@(e => NewFile())">New</MenuItem>
+        <MenuItem OnSelect="@NewFile()">New</MenuItem>
         <MenuItem Disabled="@true">Open…</MenuItem>
         <MenuSeparator />
         <MenuCheckboxItem @bind-Checked="WordWrap">

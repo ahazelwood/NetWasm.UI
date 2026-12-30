@@ -241,7 +241,7 @@ Use the component in a page. Replace `MyApp/Pages/HomePage.nwui` with:
 
 <section>
     <h1>FAQ</h1>
-    <Disclosure class="faq" @bind-Open="faqOpen" OnOpenChange="@(open => changes.Value++)">
+    <Disclosure class="faq" @bind-Open="faqOpen" OnOpenChange="@(changes.Value++)">
         <template slot="Trigger">Do I need JavaScript?</template>
         <p>No. The component is C# compiled to WebAssembly.</p>
     </Disclosure>
