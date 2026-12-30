@@ -174,6 +174,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   their number, and closing a long `Select` takes less.
 - Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
   number.
+- `SignalList<T>`: an update with many inserts or removals far from the end of a long list, such as a `RemoveAll` of
+  half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
+  the list for each change. An update that also inserts an item it removed, or has a `Touch(index)`, is still applied row
+  by row, so those rows show what changed in them.
 
 ### Fixed
 
