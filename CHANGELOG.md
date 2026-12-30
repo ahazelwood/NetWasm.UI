@@ -19,6 +19,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
 - `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 3 versions by default), and
   the `NetWasmUIRollback` target puts one of them back.
+- `NetWasmUIPublishFiles`, a target that publishes changed stylesheets, scripts and images as a new version with the app of
+  the last publish, without compiling. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
 - Templates: a component's `On…` property takes code to run, without `_ =>`:
   `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
   does the same. A call that returns a handler is still a handler.
