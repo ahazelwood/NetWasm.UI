@@ -10,7 +10,8 @@ namespace NetWasm.UI.Tests;
 /// <summary>
 /// <c>NWUI005</c>: a capitalized tag that names no component gets a suggestion at the tag (<c>write &lt;div&gt;</c>,
 /// <c>Did you mean &lt;Stepper&gt;?</c>), next to the C# error that already fails the build. It stays silent whenever
-/// any type or alias of that name exists, and never fires on a template that compiles.
+/// any type or alias of that name exists, and never fires on a template that compiles. <c>NWUI007</c> warns about a
+/// lower-case tag that is no element when the template sees a component of that name.
 /// </summary>
 public class UnknownComponentTests
 {
@@ -234,11 +235,124 @@ public class UnknownComponentTests
     }
 
     [Theory]
-    [InlineData("<div><stepper /><navlink /><dialog>x</dialog><lineargradient /><my-widget /></div>")]
+    [InlineData("<div><dialog>x</dialog><lineargradient /><my-widget /></div>")]
     [InlineData("<div><Link href=\"/a\">A</Link><NavLink href=\"/b\">B</NavLink><input /><br /></div>")]
     [InlineData("<div><Stepper /></div>")]
-    public void Templates_that_compile_get_nothing(string template) =>
+    public void Templates_that_compile_get_nothing(string template)
+    {
         Assert.Empty(Errors(template, others: ("C:\\p\\Stepper.nwui", "<b>s</b>")));
+        Assert.Empty(LowerCaseWarnings(template, others: ("C:\\p\\Stepper.nwui", "<b>s</b>")));
+    }
+
+    private static string Card(string name, string ns = "Lib", string modifiers = "public sealed") =>
+        $"namespace {ns} {{ {modifiers} class {name} : NetWasm.UI.Component {{ protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); }} }}\n";
+
+    [Theory]
+    [InlineData("stepper", "<Stepper>")]
+    [InlineData("sTEPPER", "<Stepper>")]
+    [InlineData("navlink", "<NavLink>")]
+    [InlineData("navLink", "<NavLink>")]
+    [InlineData("suspense", "<Suspense>")]
+    [InlineData("errorboundary", "<ErrorBoundary>")]
+    [InlineData("dynamiccomponent", "<DynamicComponent>")]
+    [InlineData("keepalive", "<KeepAlive>")]
+    [InlineData("lazy", "<Lazy>")]
+    [InlineData("übersicht", "<Übersicht>")]
+    public void A_lower_case_tag_with_the_name_of_a_component_is_a_warning_at_the_tag(string tag, string suggestion)
+    {
+        var warning = Assert.Single(LowerCaseWarnings(
+            $"<div>\n  <p>é <{tag} class=\"a\">x</{tag}></p>\n</div>\n",
+            others: [("C:\\p\\Stepper.nwui", "<b>s</b>"), ("C:\\p\\Übersicht.nwui", "<b>u</b>")]));
+
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(
+            $"<{tag}> is not an HTML, SVG or MathML element, so the browser shows an unknown element. Did you mean {suggestion}? A component's tag starts with an upper-case letter.",
+            warning.GetMessage());
+        AssertAtTag(warning, line: 1, column: 8, tag.Length);
+    }
+
+    [Theory]
+    [InlineData("<div><zork /></div>")] // no component of that name
+    [InlineData("<div><steppr /></div>")] // near isn't enough
+    [InlineData("<div><my-stepper /><stepper- /></div>")] // custom elements
+    [InlineData("<div><menu /><Menu /><center>x</center><svg><marker /><clippath /></svg></div>")] // elements, old ones too
+    [InlineData("<div>&lt;stepper&gt; <!-- <stepper> --> @(\"<stepper>\")</div>")] // no tags
+    [InlineData("<div title=\"<stepper>\">x</div>")]
+    public void Other_tags_get_no_warning(string template) =>
+        Assert.Empty(LowerCaseWarnings(
+            template, Card("CenterX") + "public sealed class Center : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); }",
+            others: [("C:\\p\\Stepper.nwui", "<b>s</b>"), ("C:\\p\\Menu.nwui", "<b>m</b>"), ("C:\\p\\Marker.nwui", "<b>m</b>"), ("C:\\p\\Clippath.nwui", "<b>c</b>")]));
+
+    [Fact]
+    public void Only_a_component_the_template_sees_counts()
+    {
+        Assert.Empty(LowerCaseWarnings("<div><stepper /></div>", Card("Stepper")));
+        Assert.Single(LowerCaseWarnings("@using Lib\n<div><stepper /></div>", Card("Stepper")));
+        Assert.Single(LowerCaseWarnings("<div><stepper /></div>", "global using Lib;\n" + Card("Stepper")));
+        Assert.Single(LowerCaseWarnings("@namespace Lib.App\n<div><stepper /></div>", Card("Stepper")));
+        Assert.Single(LowerCaseWarnings("@using Stepper = Lib.Card\n<div><stepper /></div>", Card("Card")));
+        Assert.Single(LowerCaseWarnings("@using static Lib.Ui\n<div><stepper /></div>",
+            "namespace Lib { public static class Ui { public sealed class Stepper : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"s\"); } } }"));
+    }
+
+    [Fact]
+    public void A_type_of_that_name_that_can_not_be_a_tag_gets_no_warning()
+    {
+        Assert.Empty(LowerCaseWarnings("@using Lib\n<div><stepper /></div>", "namespace Lib { public class Stepper { } }"));
+        Assert.Empty(LowerCaseWarnings("@using Lib\n<div><stepper /></div>", Card("Stepper", modifiers: "public abstract")));
+    }
+
+    [Fact]
+    public void Components_of_a_referenced_assembly_count_only_if_public()
+    {
+        var library = Library(Card("Stepper") + Card("Slider", modifiers: "internal sealed"));
+
+        var warning = Assert.Single(LowerCaseWarnings("@using Lib\n<div><stepper /><slider /></div>", references: [library]));
+        Assert.Contains("Did you mean <Stepper>?", warning.GetMessage());
+    }
+
+    [Fact]
+    public void A_generic_component_and_names_that_differ_in_case_only_are_suggested()
+    {
+        var csharp = "namespace Lib { public sealed class DataGrid<TItem> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"g\"); } }\n"
+            + Card("StepBar") + Card("Stepbar");
+
+        Assert.Equal(
+            ["<DataGrid>?", "<StepBar> or <Stepbar>?"],
+            LowerCaseWarnings("@using Lib\n<div><datagrid /><stepbar /></div>", csharp)
+                .Select(d => d.GetMessage()).Select(m => m[(m.IndexOf("mean ", StringComparison.Ordinal) + 5)..(m.IndexOf('?') + 1)]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Each_lower_case_tag_is_reported_once_in_blocks_slots_and_rows()
+    {
+        var template = "<div>\n  <stepper />\n  @if (Show) {\n    <stepper>a</stepper>\n  } else {\n    <p><stepper /></p>\n  }\n"
+            + "  <ul>@foreach (var i in Items) {\n    <li @key=\"i\"><stepper>@i</stepper></li>\n  }</ul>\n  <Suspense><p><stepper /></p>\n"
+            + "    <template slot=\"Fallback\"><stepper /></template></Suspense>\n  @switch (Items.Length) {\n    case 1: <stepper title=\"@Items.Length\" />\n    default: <p>x</p>\n  }\n</div>\n"
+            + "@code {\n  bool Show => true;\n  int[] Items => [1];\n}\n";
+
+        Assert.Equal(
+            [1, 3, 5, 8, 10, 11, 13],
+            LowerCaseWarnings(template, others: ("C:\\p\\Stepper.nwui", "<b>s</b>")).Select(d => d.Location.GetMappedLineSpan().StartLinePosition.Line).Order());
+    }
+
+    [Fact]
+    public void The_root_of_the_component_itself_gets_no_warning_but_the_same_tag_inside_does()
+    {
+        // As a component, <Page> at the root of Page.nwui would show itself without end.
+        Assert.Empty(LowerCaseWarnings("<page><p>x</p></page>"));
+        AssertAtTag(Assert.Single(LowerCaseWarnings("<page><page>x</page></page>")), line: 0, column: 7, length: 4);
+        Assert.Single(LowerCaseWarnings("<stepper>x</stepper>", others: ("C:\\p\\Stepper.nwui", "<b>s</b>")));
+    }
+
+    [Fact]
+    public void Only_a_template_with_an_unknown_lower_case_tag_carries_the_list()
+    {
+        string Source(string template) => TemplateCompiler.Compile("Page.nwui", template, null, null).Source!;
+
+        Assert.DoesNotContain("NWUI007", Source("<div><p>x</p><my-widget /></div>"));
+        Assert.EndsWith("}\n#line (1,7)-(1,13) \"Page.nwui\"\n//NWUI007:stepper\n#line default\n", Source("<div><stepper /></div>"));
+    }
 
     [Fact]
     public void Unknown_types_in_template_CSharp_are_not_tags()
@@ -429,7 +543,27 @@ public class UnknownComponentTests
         string? csharp = null,
         MetadataReference[]? references = null,
         ISourceGenerator[]? generators = null,
+        params (string Path, string Text)[] others) =>
+        All(page, csharp, references, generators, others).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+    /// <summary>The <c>NWUI007</c> warnings of a template that otherwise compiles.</summary>
+    private static List<Diagnostic> LowerCaseWarnings(
+        string page,
+        string? csharp = null,
+        MetadataReference[]? references = null,
         params (string Path, string Text)[] others)
+    {
+        var all = All(page, csharp, references, null, others);
+        Assert.Empty(all.Where(d => d.Severity == DiagnosticSeverity.Error));
+        return all.Where(d => d.Id == "NWUI007").ToList();
+    }
+
+    private static List<Diagnostic> All(
+        string page,
+        string? csharp,
+        MetadataReference[]? references,
+        ISourceGenerator[]? generators,
+        (string Path, string Text)[] others)
     {
         var compilation = CSharpCompilation.Create(
             "T",
@@ -448,7 +582,7 @@ public class UnknownComponentTests
         var analyzed = output.WithAnalyzers(
             ImmutableArray.Create<DiagnosticAnalyzer>(new UnknownComponentAnalyzer()),
             new AnalyzerOptions(texts.ToImmutableArray()));
-        return analyzed.GetAllDiagnosticsAsync().Result.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        return analyzed.GetAllDiagnosticsAsync().Result.ToList();
     }
 
     /// <summary>A compiled library referencing NetWasm.UI.</summary>

@@ -8,6 +8,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: the warning `NWUI007` for a lower-case tag that is no HTML, SVG or MathML element, when the template can
+  use a component of that name: `<stepper>` with a `Stepper` component showed an unknown element without a word (#118).
+  A tag with a hyphen, or one that matches no component, gets no warning. A project that sets
+  `TreatWarningsAsErrors` stops building at such a tag; write the component's name as it is.
 - Templates: a component's `On…` property takes code to run, without `_ =>`:
   `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
   does the same. A call that returns a handler is still a handler.

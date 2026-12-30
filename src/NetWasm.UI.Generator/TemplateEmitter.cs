@@ -67,6 +67,10 @@ internal sealed class TemplateEmitter
     // Whether the template being emitted is cloned inside an <svg> element (and not inside a <foreignObject>).
     private bool svgContext;
 
+    // Lower-case tags that are no element, by where they are in the template: UnknownComponentAnalyzer looks for a component
+    // of that name. By position, as an element's markup may be built more than once.
+    private readonly SortedDictionary<int, string> unknownTags = new();
+
     // The events a template can listen for: the ones dom.mjs delegates (Template.CanListen has the same list;
     // a test compares the three).
     internal static readonly HashSet<string> DelegatedEvents = new(System.StringComparer.Ordinal)
@@ -378,7 +382,32 @@ internal sealed class TemplateEmitter
         }
 
         header.Append("}\n");
+        AppendUnknownTags(root, header);
         return header.ToString();
+    }
+
+    /// <summary>
+    /// Lists the lower-case tags that are no element after the class, each in a comment that a span <c>#line</c> maps to the
+    /// tag. Which components the template sees is only known once all generators have run, so an analyzer reads the list.
+    /// Nearly every template has none, and its code stays as it was.
+    /// </summary>
+    private void AppendUnknownTags(TNode root, StringBuilder header)
+    {
+        foreach (var tag in unknownTags)
+        {
+            // <stepper> around the content of Stepper.nwui can't be meant as the component, which would show itself forever.
+            if (root is TElement { TagStart: var rootStart } && rootStart == tag.Key
+                && string.Equals(tag.Value, className, System.StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var (line, column) = lines.Position(tag.Key);
+            var at = (line + 1).ToString(CultureInfo.InvariantCulture);
+            header.Append("#line (").Append(at).Append(',').Append((column + 1).ToString(CultureInfo.InvariantCulture))
+                .Append(")-(").Append(at).Append(',').Append((column + tag.Value.Length).ToString(CultureInfo.InvariantCulture))
+                .Append(") \"").Append(path).Append("\"\n").Append(UnknownComponentAnalyzer.TagComment).Append(tag.Value).Append("\n#line default\n");
+        }
     }
 
     // ---- nodes ----
@@ -617,6 +646,11 @@ internal sealed class TemplateEmitter
         string? baseClass = null;
         string? baseStyle = null;
         CheckElementAttributes(el, skip, notRendered: null);
+        if (!ElementNames.IsElement(el.Tag))
+        {
+            unknownTags[(el.Origin ?? el).TagStart] = el.Tag;
+        }
+
         if (splat)
         {
             // Package attributes are written first in the markup, as the element's own static attributes after them;

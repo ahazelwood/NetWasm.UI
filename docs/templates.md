@@ -877,6 +877,7 @@ Template errors are reported with the position in the `.nwui` file:
 | `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event ([Declared events](#declared-events)) |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 | `NWUI006` | `@bind` names a `[Reactive]` property the template can't set, because of a `private set` for instance; says what to change. It comes with the C# error at the same place |
+| `NWUI007` | warning: a lower-case tag is not an HTML, SVG or MathML element, and a component the template can use has that name (`<stepper>`: did you mean `<Stepper>`?). A tag with a hyphen is a custom element and never gets it |
 
 Your C# is emitted under `#line`, so C# errors also point at the template, for example
 `CounterView.nwui(3,69): error CS0103`.
