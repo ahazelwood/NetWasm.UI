@@ -203,6 +203,47 @@ public class TargetQueryTests : RendererTest
             new[] { "list True 1", "document True 1", "list False 2", "document False 2", "row False 2", "document False none" }, seen);
     }
 
+    [Fact]
+    public void TestRenderer_gives_no_target_after_the_dispatch_as_a_browser()
+    {
+        var gate = new TaskCompletionSource();
+        var seen = new List<string>();
+        void Log(DomEvent e) => seen.Add($"{e.Type} {e.TargetMatches("button")} {e.TargetAttribute("id") ?? "none"}");
+        var kept = new List<DomEvent>();
+        async void AskTwice(DomEvent e)
+        {
+            Log(e);
+            await gate.Task;
+            Log(e);
+        }
+
+        using var r = TestRenderer.Render(new Lambda(() =>
+            Div(Button(Id("go"), OnClick(AskTwice), On("scroll", kept.Add)))));
+
+        r.Click(r.Find("#go"));
+        r.Scroll(r.Find("#go"), 0, 5);
+        gate.SetResult();
+        Log(Assert.Single(kept));
+
+        Assert.Equal(new[] { "click True go", "click False none", "scroll False none" }, seen);
+    }
+
+    [Fact]
+    public void TestRenderer_gives_no_target_after_a_dispatch_whose_handler_threw()
+    {
+        var kept = default(DomEvent);
+        using var r = TestRenderer.Render(new Lambda(() => Button(Id("go"), OnClick(e =>
+        {
+            kept = e;
+            throw new InvalidOperationException("no");
+        }))));
+
+        Record.Exception(() => r.Click(r.Find("#go")));
+
+        Assert.Equal("click", kept.Type);
+        Assert.False(kept.TargetMatches("button"));
+    }
+
     // A host that renders but can't tell what an event hit, like the prerenderer or a server render.
     private sealed class PlainHost : IDomHost
     {

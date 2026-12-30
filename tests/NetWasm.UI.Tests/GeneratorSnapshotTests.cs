@@ -70,6 +70,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         ["tests/NetWasm.UI.Tests"] =
         [
             new("Templates/BindNames.nwui", Needed: false),
+            new("Templates/CallbackHost.nwui"),
             new("Templates/EmailInput.nwui", Needed: false),
             new("Templates/EmailInputs.nwui", Needed: false),
             new("Templates/FieldIds.nwui", Needed: false),

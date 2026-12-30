@@ -1,0 +1,17 @@
+@* The :keys modifier on an element, in a row, and with each kind of handler. *@
+<div>
+    <input class="all" @onkeydown="Log.Add(Next)" @onkeydown:keys="Enter Space Ctrl+k Shift+Tab +" />
+    <input class="event" @onkeydown="Event" @onkeydown:keys="Escape" @onkeydown:preventDefault />
+    <input class="up" @onkeyup="() => Log.Add(Next)" @onkeyup:keys="Ctrl++" />
+    <ul>
+        @foreach (var item in new[] { "x", "y" }) {
+            <li @key="item" @onkeydown="Log.Add(item)" @onkeydown:keys="Enter">@item</li>
+        }
+    </ul>
+</div>
+
+@code {
+    public string Next { get; set; } = "";
+    public List<string> Log { get; } = new();
+    private void Event(DomEvent e) => Log.Add("event " + e.Key);
+}

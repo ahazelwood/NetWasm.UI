@@ -53,6 +53,8 @@ public sealed class LiveEventDemo : Component
             Div(Id("live-touch"), On("touchstart", OnTouch), On("touchend", OnTouch), "Touch here"),
             Input(Id("live-key"), On("keydown", OnKey)),
             Button(Id("live-after"), Type("button"), "After the field"),
+            // What @onkeydown:keys="Enter" of a template compiles to.
+            Input(Id("live-keys"), On("keydown", TemplateRuntime.OnKeys("Enter", () => Log("keys Enter")))),
             Pre(Id("live-log"), Text(() => log.Value)));
     }
 

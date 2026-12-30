@@ -72,6 +72,29 @@ equality rules as `Signal<T>`. It also adds a `NameSignal` property for APIs tha
 such as `Text(signal)`, form bindings or a component's `Signal<T>` prop. When the setter is more
 restricted than the property (`private set`), `NameSignal` is an `IReadOnlySignal<T>`.
 
+In a template, `@bind` takes the property's own name and binds the signal behind it, so you don't
+need `NameSignal` there:
+
+```html
+<input @bind="Draft" />
+@foreach (var item in Items)
+{
+    <input type="checkbox" @bind="item.Done" />
+}
+
+@code {
+    [Reactive("")] public partial string Draft { get; set; }
+}
+```
+
+With an object that may be null, bind through `?.`: `@bind="Selected?.Name"`. While `Selected` is null the
+input is empty and typing does nothing, and it follows `Selected` when that changes. A property with a
+`private set` can be bound in its own component's template, as only the component can set it; anywhere
+else that is the error `NWUI006`.
+
+The property has to be declared in the same project. For one from a referenced project or package, bind
+its signal: `@bind="item.DoneSignal"`.
+
 - It works in C# files and in `@code` blocks of `.nwui` templates. In a template, `@Count` reads it.
 - The property and every class around it must be `partial`, with `{ get; set; }` and no body.
   `static` properties and record classes work; structs do not. Other cases are build error
@@ -200,17 +223,71 @@ In another class, nothing disposes the cache. It stays subscribed to what the fo
 longer-lived signal it reads (an app store) keeps the object alive as long as the signal lives. In
 that case, put the property on a component, or keep a `Computed<T>` that an owner disposes.
 
-## Run side effects with Effect
+## Run code when something changes
+
+A template shows reactive values and updates by itself. Sometimes a change must also *do* something:
+save a setting, start a timer, move something on a map. There are two ways to say so:
+
+| | `Effect` | `Watch` |
+|---|---|---|
+| In words | "do this now, and again whenever anything it uses changes" | "when this value changes, do that" |
+| Follows | every reactive value the code reads | only the value you name |
+| Runs at the start | yes | no, only after a change |
+| Gets the old value | no | yes |
+| In a template's `@code` | `[Effect]` on a method | `[Watch(nameof(Member))]` on a method |
+
+Often you need neither:
+
+- To show a value, write it in the template: `@Count`. It updates by itself.
+- To work a value out from others, use a property or a [`Computed`](#derive-a-value-with-computed).
+  Don't set one signal from an effect that reads another.
+- To do something when the user clicks or types, do it in the event handler.
+
+### Run it now and after each change with Effect
+
+Think of a spreadsheet: a cell with `=A1+B1` is worked out again when `A1` changes, and nobody has to
+say so. An effect is that for code that does something:
+
+```razor
+<p>@Count</p>
+
+@code {
+    [Reactive] public partial int Count { get; set; }
+
+    [Effect]
+    private void LogCount() => Console.WriteLine("Count is " + Count);
+}
+```
+
+1. The method runs once when the component is built, right after `OnInit`.
+2. While it runs, the library notes every reactive value it reads: here `Count`.
+3. When one of them changes, it runs again, and notes again what it reads.
+4. When the component goes, it stops.
+
+It also runs when the page is [rendered on the server](ssr.md) or prerendered, once and
+without a browser. Put what only a browser can do in [`OnMount`](#lifecycle).
+
+The method takes no parameters and returns nothing. Several changes in one [batch](#batching) run it
+once. Its first run is before the elements exist; for code that needs them, use
+[`OnMount`](#lifecycle).
+
+In C# code, or to follow something for a shorter time, create the effect yourself. It belongs to the
+component or branch being built, and stops with it:
 
 ```csharp
 new Effect(() => Console.WriteLine("count is " + count.Value.ToString()));
 ```
 
-An effect runs immediately, and again after any signal it read changes. Element helpers such as
-`Text(() => …)`, `Class(() => …)`, `When` and `Each` create their own effects, so you only need
-`Effect` for side effects: storage, timers, logging.
+Inside an effect, `OnCleanup(() => …)` undoes what the run did: it runs before the next run and when
+the effect stops.
 
-Inside an effect, `OnCleanup(() => …)` runs before the next run and when the effect is disposed.
+```csharp
+new Effect(() =>
+{
+    var socket = Connect(Room.Value);      // connects again when Room changes
+    OnCleanup(() => socket.Dispose());     // after closing the old connection
+});
+```
 
 To read a signal without subscribing to it, use `Peek()` instead of `Value`. The effect then
 doesn't re-run when that value changes:
@@ -223,6 +300,47 @@ new Effect(() => Console.WriteLine("count is " + count.Value.ToString() + ", ste
 is out of date is brought up to date first.
 
 Handlers of an [`EventChannel<T>`](#events) also run untracked.
+
+### Run it when one value changes with Watch
+
+`Watch` follows one value and calls your code with the new and the old one:
+
+```razor
+@code {
+    [Reactive("")] public partial string Search { get; set; }
+
+    [Watch(nameof(Search))]
+    private void OnSearch(string now, string before) => Log("searched for " + now + " after " + before);
+}
+```
+
+- It isn't called for the value the component starts with, only when the value differs from the last
+  one. Several changes in one [batch](#batching) are one call, and none when the value ends up as it was.
+- The method takes the new and the old value, only the new one, or nothing.
+- What the method reads isn't followed. It runs as an event handler does: it can write signals, and an
+  exception goes to the nearest [error boundary](error-handling.md). `OnCleanup` doesn't work in it;
+  use an effect for something that has to be undone.
+- `nameof(Room.Selected)` follows `Selected` of `Room`. Repeat the attribute to follow more values.
+
+- An exception from reading the value goes to the error boundary too, and the watch goes on with the next
+  change.
+
+In C# code, call `Watch` while building: it then stops with the component or branch. One created in an
+event handler or in an effect belongs to nothing and goes on after the component is gone, so keep what
+it returns, an `IDisposable`, and dispose it:
+
+```csharp
+Watch(count, (now, before) => Log(before, now));                    // a signal
+Watch(() => Cart.Total > 100, over => { if (over) Celebrate(); });  // anything worked out from signals
+```
+
+A `SignalList` stays the same list when items are added, so watch something that differs:
+`Watch(() => Items.Count, …)`. An effect that reads the list runs for each change of it.
+
+`[Effect]` and `[Watch]` work in the `@code` of a template. In a C# file they are build error
+`NWUI025`, as are a method that returns a value or takes other parameters, a function inside a method,
+and `[Watch]` of a plain field, whose changes nothing can see: call `new Effect(…)` or `Watch(…)` in
+`OnInit` or `Build` there. An attribute of your own called `Effect` or `Watch` keeps its meaning.
 
 ### Avoid update cycles
 
