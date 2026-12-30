@@ -129,7 +129,7 @@ event:
 ```csharp
 Button(OnClick(() => count.Value++), "+1")
 Input(OnInput(e => name.Value = e.Value))
-Input(OnKeyDown(e => { if (e.Key == "Enter") Add(); }))
+Input(OnKeyDown(e => { if (e.Is(Keys.Enter)) Add(); }))
 Form(OnSubmit(_ => Save()), …)                       // OnSubmit prevents the default submit
 Div(On("pointerdown", e => Start(e.ClientX, e.ClientY), ListenerFlags.StopPropagation))
 ```
@@ -157,6 +157,43 @@ Helpers: `OnClick`, `OnInput`, `OnChange`, `OnKeyDown`, `OnSubmit`, `OnDblClick`
 `Capture` and `Passive` listeners are added to the element itself instead of being delegated
 (see [How events are delegated](#how-events-are-delegated)). `Passive` with `PreventDefault`
 throws.
+
+### Keys and shortcuts
+
+`Keys` has the names of the keys that don't type a character, and of the space bar. They are
+constants with the browser's own names (`e.Key`), so they cost nothing in the compiled app, and any
+other text still works:
+
+```csharp
+if (e.Key is Keys.Enter or Keys.Space) Open();
+
+if (e.Is(Keys.Enter, EventModifiers.Ctrl)) Send();   // exactly Ctrl+Enter
+if (e.CtrlOrMeta && e.Is("k")) OpenSearch();         // Ctrl+K, or Cmd+K on a Mac
+```
+
+| Write | It is true for |
+|---|---|
+| `e.Is("k")` | that key, whatever modifiers are held. A single character matches in either case, as `e.Key` is `K` with Shift or Caps Lock |
+| `e.Is("k", EventModifiers.Ctrl)` | that key with exactly these modifiers. Combine them with `\|` |
+| `e.Ctrl`, `e.Shift`, `e.Alt`, `e.Meta` | any key while that modifier is held. Meta is Cmd on a Mac |
+| `e.CtrlOrMeta` | any key while Ctrl or Meta is held |
+
+In a template, `:keys` runs the handler for some keys only, so the handler needs no `if`. With
+`:preventDefault`, those keys, and no others, also lose their default action:
+
+```razor
+<g role="button" tabindex="0" @onclick="Select(station)"
+   @onkeydown="Select(station)" @onkeydown:keys="Enter Space" @onkeydown:preventDefault>
+```
+
+The list is written as in the next section, but a name no key has, such as `Esc`, is a build error.
+It is text, not C#: `Enter`, not `@Keys.Enter`. Holding a key down runs the handler again and again,
+which matters when it opens something or sends; return early when `e.Repeat` is true. The handler
+doesn't run while an input method composes text, so the Enter that commits it doesn't send a message
+half-way. An `if` on `e.Key` or `e.Is` has no such check.
+
+A `<button>` handles Enter and Space by itself: use one where you can. `e.Code` is something else: the place
+of the key on the keyboard, the same on every layout.
 
 ### Prevent the default for some keys
 
@@ -343,7 +380,7 @@ Input(Type("password"),
   sanitizer. Check a dropped or pasted URL as [Security](security.md) shows before using it as
   `href` or `src` (a dropped `javascript:` link arrives as is). Use `IsTrusted` to ignore scripted
   pastes and drops, and the capped reads for text that may be large.
-- **Keys.** Compare `Key`, ignoring case, for a shortcut named by its letter, and `Code` for one
+- **Keys.** Use `e.Is("k")`, which ignores case, for a shortcut named by its letter, and `Code` for one
   placed by position. Cancel only the keys you handle, never Tab or Escape. `PreventDefault()`
   never cancels a key while an input method composes text, so it can't stop the input method from
   committing.

@@ -743,7 +743,7 @@ internal sealed class TemplateEmitter
             }
 
             var listened = new HashSet<string>(System.StringComparer.Ordinal);
-            foreach (var (evt, handler, flags, keys) in ResolveHandlers(handlers))
+            foreach (var (evt, handler, flags, keys, only) in ResolveHandlers(handlers))
             {
                 // Capture (8) and passive (16) listeners are added on the element itself, not delegated.
                 if (!DelegatedEvents.Contains(evt) || (flags & (8 | 16)) != 0 || row.Events.Count == 255)
@@ -763,7 +763,13 @@ internal sealed class TemplateEmitter
                 row.Listeners.Append(')');
                 row.Events.Add(() =>
                 {
-                    sb.Append("case ").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(": ").Append(R).Append("Invoke(");
+                    sb.Append("case ").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(": ");
+                    if (only is not null)
+                    {
+                        sb.Append("if (").Append(R).Append("IsKey(").Append(Literal(only)).Append(", __nwEvent)) ");
+                    }
+
+                    sb.Append(R).Append("Invoke(");
                     EmitHandler(handler);
                     sb.Append(", __nwEvent); break; ");
                 });
@@ -1923,11 +1929,21 @@ internal sealed class TemplateEmitter
 
     private void EmitHandlers(List<TAttribute> attrs)
     {
-        foreach (var (evt, a, flags, keys) in ResolveHandlers(attrs))
+        foreach (var (evt, a, flags, keys, only) in ResolveHandlers(attrs))
         {
             Sep();
             sb.Append(H).Append("On(").Append(Literal(evt)).Append(", ");
+            if (only is not null)
+            {
+                sb.Append(R).Append("OnKeys(").Append(Literal(only)).Append(", ");
+            }
+
             EmitHandler(a);
+            if (only is not null)
+            {
+                sb.Append(')');
+            }
+
             sb.Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture));
             if (keys is not null)
             {
@@ -1980,13 +1996,15 @@ internal sealed class TemplateEmitter
         sb.Append('(');
     }
 
-    // Each event's handler and listener flags, in the order the events first appear.
-    private List<(string Event, TAttribute Handler, int Flags, string? Keys)> ResolveHandlers(List<TAttribute> attrs)
+    // Each event's handler and listener flags, in the order the events first appear. Keys: whose default action the
+    // listener prevents. Only: the keys the handler runs for (:keys), or null for all.
+    private List<(string Event, TAttribute Handler, int Flags, string? Keys, string? Only)> ResolveHandlers(List<TAttribute> attrs)
     {
         var events = new List<string>();
         var handler = new Dictionary<string, TAttribute>();
         var flags = new Dictionary<string, int>();
         Dictionary<string, string>? keys = null;
+        Dictionary<string, string>? only = null;
         var first = new Dictionary<string, TAttribute>();
         foreach (var a in attrs)
         {
@@ -2036,6 +2054,23 @@ internal sealed class TemplateEmitter
                 continue;
             }
 
+            if (modifier == "keys")
+            {
+                if (evt is not ("keydown" or "keyup" or "keypress"))
+                {
+                    throw Unsupported($"'{a.Name}': only keydown, keyup and keypress have a key.", a.Start, a.Name.Length);
+                }
+
+                var list = KeyList(a, named: true);
+                if (only is not null && only.ContainsKey(evt))
+                {
+                    throw Structure($"Duplicate '{a.Name}'.", a.Start, a.Name.Length);
+                }
+
+                (only ??= new Dictionary<string, string>(System.StringComparer.Ordinal))[evt] = list;
+                continue;
+            }
+
             int bit;
             if (modifier == "preventDefault")
             {
@@ -2055,7 +2090,7 @@ internal sealed class TemplateEmitter
             }
             else
             {
-                throw Unsupported($"Unknown event modifier ':{modifier}' (supported: :preventDefault, :preventKeys, :stopPropagation, :capture, :passive).", a.Start, a.Name.Length);
+                throw Unsupported($"Unknown event modifier ':{modifier}' (supported: :preventDefault, :preventKeys, :keys, :stopPropagation, :capture, :passive).", a.Start, a.Name.Length);
             }
 
             var on = true;
@@ -2073,7 +2108,7 @@ internal sealed class TemplateEmitter
             flags[evt] = on ? flags[evt] | bit : flags[evt] & ~bit;
         }
 
-        var resolved = new List<(string Event, TAttribute Handler, int Flags, string? Keys)>();
+        var resolved = new List<(string Event, TAttribute Handler, int Flags, string? Keys, string? Only)>();
         foreach (var evt in events)
         {
             if (!handler.TryGetValue(evt, out var a))
@@ -2088,24 +2123,40 @@ internal sealed class TemplateEmitter
                 throw Structure($"'@on{evt}' cannot be both :passive and :{((flags[evt] & 1) != 0 ? "preventDefault" : "preventKeys")}.", f.Start, f.Name.Length);
             }
 
-            resolved.Add((evt, a, flags[evt], keys is not null && keys.TryGetValue(evt, out var k) ? k : null));
+            var prevented = keys is not null && keys.TryGetValue(evt, out var k) ? k : null;
+            var handled = only is not null && only.TryGetValue(evt, out var o) ? o : null;
+            if (handled is not null && (flags[evt] & 1) != 0)
+            {
+                // With :keys, :preventDefault is about those keys: preventing every key would also stop Tab and typing.
+                flags[evt] = flags[evt] & ~1 | 64;
+                prevented = prevented is null ? handled : handled + " " + prevented;
+            }
+
+            resolved.Add((evt, a, flags[evt], prevented, handled));
         }
 
         return resolved;
     }
 
     /// <summary>
-    /// The value of an <c>@on…:preventKeys</c> modifier: <c>KeyboardEvent.key</c> values separated by spaces, each
+    /// The value of an <c>@on…:preventKeys</c> or <c>@on…:keys</c> modifier: <c>KeyboardEvent.key</c> values separated by spaces, each
     /// with optional <c>Ctrl+</c>, <c>Alt+</c>, <c>Shift+</c> and <c>Meta+</c> prefixes, as dom.mjs reads them.
-    /// Checked here so a typo fails the build rather than the page.
+    /// Checked here so a typo fails the build rather than the page. With <paramref name="named"/> (<c>:keys</c>), so does a
+    /// name no key has: the handler would never run. In <c>:preventKeys</c> such a name has always been accepted.
     /// </summary>
-    private static string KeyList(TAttribute a)
+    private static string KeyList(TAttribute a, bool named = false)
     {
         var separators = new[] { ' ', '\t', '\r', '\n' };
         var text = a.Code?.Code.Trim(separators) ?? "";
         if (text.Length == 0)
         {
-            throw Parse($"'{a.Name}' needs the keys to prevent, e.g. {a.Name}=\"ArrowUp ArrowDown Home End\".", a.Start, a.Name.Length);
+            throw Parse($"'{a.Name}' needs a list of keys, e.g. {a.Name}=\"ArrowUp ArrowDown Home End\".", a.Start, a.Name.Length);
+        }
+
+        // The parser drops one '@', so a key '@' at the start of the list is written '@@'.
+        if (named && a.HasAt && text[0] != '@')
+        {
+            throw Unsupported($"'{a.Name}' takes the names of keys, not C#: write {a.Name}=\"Enter Space\" (and @@ for the key '@').", a.Start, a.Name.Length);
         }
 
         // Only the separators Listener.CheckKeys and dom.mjs split on: other whitespace or control characters are read
@@ -2119,9 +2170,28 @@ internal sealed class TemplateEmitter
         }
 
         var parts = text.Split(separators, System.StringSplitOptions.RemoveEmptyEntries);
-        foreach (var key in parts)
+        for (var i = 0; i < parts.Length; i++)
         {
+            var key = parts[i];
             var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;
+            if (named)
+            {
+                // 'Shift + K' is three keys, the first of which exists.
+                if (key is "Ctrl" or "Alt" or "Shift" or "Meta" && i + 1 < parts.Length && parts[i + 1] == "+")
+                {
+                    throw Unsupported($"'{a.Name}' separates keys with spaces: write '{key}+{(i + 2 < parts.Length ? parts[i + 2] : "K")}' without them.", a.Start, a.Name.Length);
+                }
+
+                var name = at > 0 ? key.Substring(at + 1) : key;
+                if (!KeyNames.IsKey(name))
+                {
+                    var known = KeyNames.Closest(name);
+                    throw Unsupported($"'{a.Name}': no key is called '{name}'"
+                        + (known is not null ? $"; did you mean '{known}'?" : name.IndexOf(',') >= 0 ? "; separate keys with spaces, not commas." : " (the names are those of KeyboardEvent.key, such as Enter, Escape or ArrowUp)."),
+                        a.Start, a.Name.Length);
+                }
+            }
+
             if (at <= 0)
             {
                 continue;

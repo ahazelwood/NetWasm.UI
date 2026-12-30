@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IUserTimeHost, IFormResetHost
 {
     public sealed class FakeNode
     {
@@ -209,6 +209,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         Log.Add(("PreventDefault", ""));
         return true;
     }
+
+    /// <summary>Whether an input method composes text during the event being dispatched (IKeyHost).</summary>
+    public bool LiveComposes { get; set; }
+
+    bool IKeyHost.Composes() => LiveComposes;
 
     /// <summary>The <c>pointerId</c> of the event being dispatched (IPointerHost); -1 for an event without one.</summary>
     public int LivePointerId { get; set; } = -1;

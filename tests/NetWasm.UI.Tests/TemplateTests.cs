@@ -577,8 +577,30 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onclick=\"F\" @onclick:once></div>", "NWUI003", ":capture, :passive")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:once></div>", "NWUI003", ":preventKeys")]
     [InlineData("<div @onkeydown:preventKeys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
-    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs the keys to prevent")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs a list of keys")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys></div>", "NWUI001", "needs a list of keys")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"@Keys.Enter\"></div>", "NWUI003", "not C#")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"@k\"></div>", "NWUI003", "not C#")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"@(Enter)\"></div>", "NWUI003", "not C#")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=@k></div>", "NWUI003", "not C#")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Keys.Enter\"></div>", "NWUI003", "did you mean 'Enter'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Enter,Space\"></div>", "NWUI003", "with spaces, not commas")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Enter, Space\"></div>", "NWUI003", "with spaces, not commas")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"enter\"></div>", "NWUI003", "did you mean 'Enter'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Space Esc\"></div>", "NWUI003", "did you mean 'Escape'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Spacebar\"></div>", "NWUI003", "did you mean 'Space'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Ctrl+Del\"></div>", "NWUI003", "did you mean 'Delete'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Return\"></div>", "NWUI003", "did you mean 'Enter'?")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Bogus\"></div>", "NWUI003", "no key is called 'Bogus' (the names")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Ctrl + K\"></div>", "NWUI003", "write 'Ctrl+K' without them")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Shift + K\"></div>", "NWUI003", "write 'Shift+K' without them")]
+    [InlineData("<div @onkeydown:keys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Home\" @onkeydown:keys=\"End\"></div>", "NWUI002", "Duplicate '@onkeydown:keys'")]
+    [InlineData("<div @onclick=\"F\" @onclick:keys=\"Enter\"></div>", "NWUI003", "only keydown, keyup and keypress have a key")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Home\" @onkeydown:preventDefault @onkeydown:passive></div>", "NWUI002", "both :passive and :preventDefault")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"@\"></div>", "NWUI001", "needs a list of keys")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Bogus\u0085Ctrl+x\"></div>", "NWUI003", "separates keys with U+0085")]
@@ -622,6 +644,48 @@ public partial class TemplateTests : RendererTest
         // Without the modifier, nothing changes: no key list and no flag 64.
         var plain = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:preventDefault></div>", "App", "C:\\p\\");
         Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)1)", plain.Source);
+    }
+
+    [Theory]
+    [InlineData("", "ListenerFlags)0)")]
+    [InlineData(" @onkeydown:preventDefault", "ListenerFlags)64, \"Enter Ctrl+s\")")]
+    [InlineData(" @onkeydown:preventKeys=\"Home\"", "ListenerFlags)64, \"Home\")")]
+    [InlineData(" @onkeydown:preventDefault @onkeydown:preventKeys=\"Home\"", "ListenerFlags)64, \"Enter Ctrl+s Home\")")]
+    public void Keys_modifier_filters_the_handler_and_limits_prevent_default(string more, string flags)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:keys=\" Enter  Ctrl+s\"" + more + "></div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("OnKeys(\"Enter Ctrl+s\", ", result.Source);
+        Assert.Contains(flags, result.Source);
+    }
+
+    // One character is a key of some keyboard, a letter outside the basic plane included.
+    [Theory]
+    [InlineData("a", "a")]
+    [InlineData(", Ctrl+, + Ctrl++ @", ", Ctrl+, + Ctrl++ @")]
+    [InlineData("@@ Shift+@", "@ Shift+@")]
+    [InlineData("@@", "@")]
+    [InlineData("' Ctrl+' a", "' Ctrl+' a")]
+    [InlineData("é ß \U0001E922", "é ß \U0001E922")]
+    [InlineData("Shift Control AltGraph F1 F24 PageDown MediaPlayPause Dead", "Shift Control AltGraph F1 F24 PageDown MediaPlayPause Dead")]
+    public void Keys_modifier_accepts_every_key(string keys, string list)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:keys=\"" + keys + "\"></div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("OnKeys(\"" + list + "\", ", result.Source);
+    }
+
+    // Keys and the template compiler must agree on the names; Space is the one that isn't the key itself.
+    [Fact]
+    public void Keys_modifier_accepts_the_names_in_Keys()
+    {
+        foreach (var field in typeof(Keys).GetFields())
+        {
+            var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:keys=\"" + field.Name + "\"></div>", "App", "C:\\p\\");
+            Assert.Null(result.Diagnostic);
+        }
     }
 
     [Fact]
