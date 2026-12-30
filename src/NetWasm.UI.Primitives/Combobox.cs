@@ -291,7 +291,7 @@ public sealed class ComboboxItem : Component
             Attr("role", "option"),
             Attr("aria-selected", () => Selected() ? "true" : "false"),
             Attr("data-state", () => Selected() ? "checked" : "unchecked"),
-            Attr("data-highlighted", () => state.Open.Value && state.Active() == item ? "" : null),
+            Attr("data-highlighted", () => item.IsActive.Value ? "" : null),
             Attr("aria-disabled", () => item.IsDisabled ? "true" : null),
             Attr("data-disabled", () => item.IsDisabled ? "" : null),
             Splat(Attributes),
@@ -489,6 +489,9 @@ internal sealed class ComboboxState
                 Listbox.SortAfterUpdate();
             }
         });
+
+        // Only an open list has a highlighted option, so opening it changes that one and not every option.
+        _ = new Effect(() => Listbox.MarkActive(Open.Value ? Active() : null));
     }
 
     public string InputId { get; }

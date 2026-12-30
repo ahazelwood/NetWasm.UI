@@ -38,6 +38,9 @@ internal sealed class ListboxItem
 
     public Element Element { get; set; } = null!;
 
+    /// <summary>Whether it is the active option, as <see cref="Listbox.MarkActive"/> last said.</summary>
+    public Signal<bool> IsActive { get; } = new(false);
+
     /// <summary>
     /// The rendered text typeahead read, kept on the option so it follows the option when the list is sorted again.
     /// Null until read, and again after <see cref="Listbox.ForgetTexts"/>.
@@ -65,6 +68,9 @@ internal sealed class Listbox
     // again, and telling them once more changes nothing: a list of thousands that closes would tell what is left of it
     // once per option.
     private bool registrationsRead;
+
+    // The option whose IsActive is set.
+    private ListboxItem? marked;
 
     // Numbers the sorts SortAfterUpdate asked for: of several in one update, only the last one runs.
     private int sortRequests;
@@ -234,6 +240,30 @@ internal sealed class Listbox
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// For an effect that finds the active option: sets <see cref="ListboxItem.IsActive"/> of <paramref name="item"/>
+    /// only. The options read that instead of asking for the active one themselves: each would look through the list,
+    /// and be told about every option that registers after it.
+    /// </summary>
+    public void MarkActive(ListboxItem? item)
+    {
+        if (item == marked)
+        {
+            return;
+        }
+
+        if (marked is not null)
+        {
+            marked.IsActive.Value = false;
+        }
+
+        marked = item;
+        if (item is not null)
+        {
+            item.IsActive.Value = true;
+        }
     }
 
     public int IndexOf(ListboxItem? item) => item is null ? -1 : items.IndexOf(item);

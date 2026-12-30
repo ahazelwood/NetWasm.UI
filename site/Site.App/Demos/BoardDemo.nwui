@@ -1,11 +1,12 @@
 @* Reactive models: Lane and Card are plain classes marked [Reactive], and their lists are SignalList<T>. Moving a
    card moves its row; ticking it re-renders only that card. The editor works on an edit model of the card
-   ([EditModel], BoardDemoModels.cs) that tracks what changed. Inputs read and assign the properties themselves. *@
+   ([EditModel], BoardDemoModels.cs) that tracks what changed. Its Title is generated, so that input
+   reads and assigns it instead of using @bind. *@
 @using System.Linq
 <div class="demo-board">
     <p class="note">@DoneCount of @CardCount done</p>
     <div class="row">
-        <input placeholder="New card" aria-label="New card" value="@Draft" @oninput="(DomEvent e) => Draft = e.Value" />
+        <input placeholder="New card" aria-label="New card" @bind="Draft" />
         <button class="btn btn-primary" disabled="@(Draft.Trim().Length == 0)" @onclick="Add">Add</button>
     </div>
     @foreach (var lane in Lanes) {
@@ -14,11 +15,11 @@
             <ul>
                 @foreach (var card in lane.Cards) {
                     <li class="@(card.Done ? "board-card done" : "board-card")" @key="card.Id">
-                        <input type="checkbox" aria-label="Done" checked="@card.Done" @onchange="() => card.Done = !card.Done" />
+                        <input type="checkbox" aria-label="Done" @bind="card.Done" />
                         <span>@card.Title</span>
-                        <button class="btn btn-sm btn-ghost" aria-label="Move left" disabled="@(card.CurrentLane == Lanes[0])" @onclick="() => Move(card, -1)">&larr;</button>
-                        <button class="btn btn-sm btn-ghost" aria-label="Move right" disabled="@(card.CurrentLane == Lanes[Lanes.Count - 1])" @onclick="() => Move(card, 1)">&rarr;</button>
-                        <button class="btn btn-sm btn-ghost" @onclick="() => Edit(card)">Edit</button>
+                        <button class="btn btn-sm btn-ghost" aria-label="Move left" disabled="@(card.CurrentLane == Lanes[0])" @onclick="Move(card, -1)">&larr;</button>
+                        <button class="btn btn-sm btn-ghost" aria-label="Move right" disabled="@(card.CurrentLane == Lanes[Lanes.Count - 1])" @onclick="Move(card, 1)">&rarr;</button>
+                        <button class="btn btn-sm btn-ghost" @onclick="Edit(card)">Edit</button>
                     </li>
                 }
             </ul>
@@ -30,7 +31,7 @@
             <p class="note">@(edit.IsDirty ? "Changed: " + string.Join(", ", edit.ChangedMembers) : "No changes")</p>
             <div class="row">
                 <button class="btn btn-primary" disabled="@(!edit.IsDirty)" @onclick="Save">Save</button>
-                <button class="btn" disabled="@(!edit.IsDirty)" @onclick="() => edit.RevertChanges()">Revert</button>
+                <button class="btn" disabled="@(!edit.IsDirty)" @onclick="edit.RevertChanges()">Revert</button>
                 <button class="btn btn-ghost" @onclick="Close">Close</button>
             </div>
         </div>

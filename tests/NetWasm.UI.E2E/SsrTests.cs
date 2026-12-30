@@ -429,6 +429,23 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task A_quote_that_is_already_there_is_refused_and_both_lists_still_show()
+    {
+        AllowConsoleError("400"); // the browser logs the refused request
+        await OpenSsrAsync("/quotes");
+        var quote = await Page.Locator("#quotes li").First.TextContentAsync();
+
+        await Page.FillAsync("#quote-text", quote!);
+        await Page.ClickAsync("#add-quote button");
+        await Expect(Page.Locator("#add-quote .error")).ToHaveTextAsync("That quote is already in the list.");
+        await Expect(Page.Locator("#quotes li")).ToHaveCountAsync(3);
+
+        await Page.ClickAsync("#stream");
+        await Expect(Page.Locator("#stream-status")).ToHaveTextAsync("Done", new() { Timeout = 15_000 });
+        await Expect(Page.Locator("#streamed li")).ToHaveCountAsync(3);
+    }
+
+    [Fact]
     public async Task A_streaming_query_shows_each_item_as_it_arrives()
     {
         await OpenSsrAsync("/quotes");
