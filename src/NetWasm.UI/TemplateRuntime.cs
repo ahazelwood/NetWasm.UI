@@ -296,6 +296,83 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Invoke(Action<DomEvent> handler, DomEvent e) => handler(e);
 
+    // ---- @onkeydown:keys="Enter Ctrl+S" ----
+
+    /// <summary>The handler of an event with <c>:keys</c>: runs <paramref name="handler"/> for the keys of the list only.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> OnKeys(string keys, Action handler) => e =>
+    {
+        if (IsKey(keys, e))
+        {
+            handler();
+        }
+    };
+
+    /// <inheritdoc cref="OnKeys(string, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> OnKeys(string keys, Action<DomEvent> handler) => e =>
+    {
+        if (IsKey(keys, e))
+        {
+            handler(e);
+        }
+    };
+
+    /// <summary>
+    /// Whether <paramref name="keys"/> names the key of <paramref name="e"/>, by the rules of
+    /// <see cref="Dom.ListenerFlags.PreventDefaultKeys"/>. The template compiler has checked the list and put one space
+    /// between its keys. Read in place on each event, as it is short and a parsed copy would be kept for every listener.
+    /// Never while an input method composes text: the Enter that commits it would send a half-written message.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool IsKey(string keys, DomEvent e)
+    {
+        for (var start = 0; start < keys.Length;)
+        {
+            var end = keys.IndexOf(' ', start);
+            if (end < 0)
+            {
+                end = keys.Length;
+            }
+
+            // The last '+' that is not the final character ends the modifiers, so "+" and "Ctrl++" name the plus key.
+            var modifiers = EventModifiers.None;
+            var name = start;
+            for (var i = start; i < end - 1; i++)
+            {
+                if (keys[i] == '+' && i > start)
+                {
+                    // The first letter tells the four apart.
+                    modifiers |= keys[name] switch
+                    {
+                        'C' => EventModifiers.Ctrl,
+                        'A' => EventModifiers.Alt,
+                        'S' => EventModifiers.Shift,
+                        _ => EventModifiers.Meta,
+                    };
+                    name = i + 1;
+                }
+            }
+
+            // A key named without Shift also matches with Shift held.
+            if (((e.Modifiers ^ modifiers) & ~EventModifiers.Shift) == 0 && (e.Shift || (modifiers & EventModifiers.Shift) == 0)
+                && IsKeyName(keys, name, end - name, e))
+            {
+                // Asked last, for a key of the list only: it is a call to the browser.
+                return !e.Composes;
+            }
+
+            start = end + 1;
+        }
+
+        return false;
+    }
+
+    private static bool IsKeyName(string keys, int start, int length, DomEvent e) =>
+        length == 5 && string.CompareOrdinal(keys, start, "Space", 0, 5) == 0 ? e.Key == Keys.Space
+            : length == 1 ? e.Key.Length == 1 && char.ToLowerInvariant(e.Key[0]) == char.ToLowerInvariant(keys[start])
+            : e.Key.Length == length && string.CompareOrdinal(keys, start, e.Key, 0, length) == 0;
+
     // ---- @on… given code to run ----
     // The generator emits @onclick="Flip(post)" as Handler(() => Flip(post)). A call that returns a handler is a value
     // of the attribute too (@onclick="MakeHandler(post)"), and only the call's type tells the two apart: C# prefers an
@@ -303,6 +380,9 @@ public static class TemplateRuntime
 
     private const string NotAHandler = "This value is a delegate that is not a handler for this event, so it would never run. "
         + "To run the code on each event and drop the delegate, end the value with ';'.";
+
+    private const string MadeFromEvent = "This call returns a handler, but uses the event 'e', which is known only when the event fires, so the handler would never run. "
+        + "Write a lambda, such as 'e => Handle(e)', or end the value with ';' to drop the handler.";
 
     /// <summary><c>@onclick="Flip(post)"</c>: the call runs on each event, and its result is dropped.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -321,6 +401,15 @@ public static class TemplateRuntime
     [Obsolete(NotAHandler, error: true)]
     public static Action Handler(Func<Delegate> make) => throw new NotSupportedException(NotAHandler);
 
+    /// <summary><c>@onkeydown="OnKey(e, post)"</c>: a call that uses the event.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> Handler(Action<DomEvent> run) => run;
+
+    /// <inheritdoc cref="Handler(Func{Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(MadeFromEvent, error: true)]
+    public static Action<DomEvent> Handler(Func<DomEvent, Delegate> make) => throw new NotSupportedException(MadeFromEvent);
+
     // The same for a component's event, whose delegate type comes from `of`: always null, of the property's type.
 
     /// <summary><c>@onpick="MakeHandler(post)"</c> on a component's event: the call runs now and returns the handler.</summary>
@@ -333,6 +422,19 @@ public static class TemplateRuntime
     [Obsolete(NotAHandler, error: true)]
     public static T Handler<T>(Func<Delegate> make, T? of)
         where T : Delegate => throw new NotSupportedException(NotAHandler);
+
+    /// <summary><c>@onpick="Log(e)"</c> on a component's event: a call that uses the event's value.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T> Handler<T>(Action<T> run, Action<T>? of) => run;
+
+    /// <inheritdoc cref="Handler{T}(Action{T}, Action{T})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, TResult> Handler<T, TResult>(Func<T, TResult> run, Func<T, TResult>? of) => run;
+
+    /// <inheritdoc cref="Handler(Func{DomEvent, Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(MadeFromEvent, error: true)]
+    public static Action<T> Handler<T>(Func<T, Delegate> make, Action<T>? of) => throw new NotSupportedException(MadeFromEvent);
 
     /// <summary><c>@onpick="Flip(post)"</c> on a component's event: the call runs on each event, without the event's arguments.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -852,6 +954,29 @@ public static class TemplateRuntime
     public static Model<T> ModelOf<T>(Field<T> field) => field;
 
     // ---- @bind:after ----
+    // Code to run that is a call, @bind:after="Save(item)", goes to AfterCall: only the call's type tells whether it
+    // returns the handler, as for Handler above. Not overloads of After, which a lambda that only throws would then fit twice.
+
+    /// <summary><c>@bind:after="Save(item)"</c>: the call runs after each write, and its result is dropped.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Action after) => after;
+
+    /// <summary><c>@bind:after="SaveAsync(item)"</c>: as <see cref="After(Func{System.Threading.Tasks.Task})"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<System.Threading.Tasks.Task> after) => After(after);
+
+    /// <summary><c>@bind:after="MakeAfter(item)"</c>: the call runs now, and what it returns after each write.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<Action> make) => make();
+
+    /// <inheritdoc cref="AfterCall(Func{Action})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action AfterCall(Func<Func<System.Threading.Tasks.Task>> make) => After(make());
+
+    /// <inheritdoc cref="Handler(Func{Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(NotAHandler, error: true)]
+    public static Action AfterCall(Func<Delegate> make) => throw new NotSupportedException(NotAHandler);
 
     /// <summary><c>@bind:after</c> with a method or lambda that returns nothing: run as it is.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

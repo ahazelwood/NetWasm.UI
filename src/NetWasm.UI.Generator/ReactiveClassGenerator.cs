@@ -21,8 +21,8 @@ public sealed class ReactiveClassGenerator : IIncrementalGenerator
     public static readonly DiagnosticDescriptor MutableCollection = new(
         "NWUI021", "In-place changes to this collection are not seen", "{0}", "NetWasm.UI.Reactive", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    private const string ReactiveName = "NetWasm.UI.Reactive.ReactiveAttribute";
-    private const string NotReactiveName = "NetWasm.UI.Reactive.NotReactiveAttribute";
+    internal const string ReactiveName = "NetWasm.UI.Reactive.ReactiveAttribute";
+    internal const string NotReactiveName = "NetWasm.UI.Reactive.NotReactiveAttribute";
     private const string ComputedName = "NetWasm.UI.Reactive.ComputedAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)

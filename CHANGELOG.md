@@ -8,6 +8,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: a component's `On…` property takes code to run, without `_ =>`:
+  `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
+  does the same. A call that returns a handler is still a handler.
+- Templates: code to run on an event can use the event as `e`, without `e =>`: `@onkeydown="OnKey(e, post)"`.
+  A loop variable or member of your own called `e` keeps its meaning. See "Code as a handler" in docs/templates.md.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
@@ -20,6 +25,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   attribute class whose first argument is a type, it says that classes carrying the attribute get a
   settable property for each public property of that type; a bound member chain is typed from it.
   Apps that don't use such an attribute don't change.
+- `@bind` takes a `[Reactive]` property by its own name, without model binding too: `@bind="Draft"`,
+  `@bind="item.Done"` in a loop, and `@bind-Value="Draft"` on a component whose `Value` is a
+  `Signal<T>`. The template binds the signal behind the property, which used to need its generated
+  name (`@bind="DraftSignal"`). That name still works, and a property from a referenced project or
+  package still needs it. Other templates compile to the same code.
+  `@bind="Selected?.Name"` works too: the input is empty while `Selected` is null, and follows it when
+  it changes. A property with a `private set` binds in its own component's template; elsewhere the
+  new error `NWUI006` says why it can't be bound.
 - `samples/Board`: reactive models in one page. Lanes and cards are `[Reactive]` classes in
   `@code`, with `SignalList` and `SignalDictionary` properties and `[Computed]` counts, and the
   editor works on an `[EditModel]` of the card; the page shows its own source. The project site's
@@ -52,8 +65,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   that don't use it download nothing for it. An app that supplies its own browser modules and uses it
   needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
   docs/js-interop.md.
-- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
-  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -92,8 +103,27 @@ See [Compatibility and versioning](docs/compatibility.md).
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
+- Keys by name: `Keys.Enter`, `Keys.Space`, `Keys.ArrowDown` and the others are constants for
+  `e.Key`. `e.Is("k")` compares a key, a character in either case; `e.Is(Keys.Enter,
+  EventModifiers.Ctrl)` wants exactly those modifiers; `e.CtrlOrMeta` is Ctrl, or Cmd on a Mac. In
+  templates, `@onkeydown:keys="Enter Space"` runs the handler for those keys only, and
+  `:preventDefault` with it leaves every other key alone. See "Keys and shortcuts" in
+  docs/components.md. An app with a type of its own called `Keys` in another namespace may have to
+  say which one it means, and an extension method of its own `Is(this DomEvent, string)` is no
+  longer called: the new method replaces it without a warning. An app that passes its own `nwui.dom`
+  and uses `:keys` also passes the new module `nwui.keys`; see docs/embedding.md.
+- `Watch(() => value, (now, before) => …)` calls code when one value changes, with the new and the old
+  value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
+  the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
+  value it read changes, so `OnInit` no longer has to create the effect. See "Run code when something
+  changes" in docs/reactivity.md, which also explains when to use neither. A method `Watch` of your own
+  that takes the same arguments and comes from `using static` is now ambiguous (CS0121): call it by its
+  class name.
+
 ### Changed
 
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
   brought the base library's widening array copy into the Wasm module. No behavior or API change.
 - The template generator writes each template's holes next to its HTML, so an app whose templates are all
@@ -138,9 +168,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   their number, and closing a long `Select` takes less.
 - Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
   number.
+- `SignalList<T>`: an update with many inserts or removals far from the end of a long list, such as a `RemoveAll` of
+  half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
+  the list for each change. An update that also inserts an item it removed, or has a `Touch(index)`, is still applied row
+  by row, so those rows show what changed in them.
 
 ### Fixed
 
+- An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
+  formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
+  one can also catch its exception on every update, not only the first time.
+- Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
+  several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
+  and a lambda no longer gives CS0201.
 - Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
   number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
   unless the user changed them. Handlers that don't read the event, such as

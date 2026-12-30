@@ -67,6 +67,44 @@ public abstract class SsrTests : PageTest
         Assert.Empty(warnings);
     }
 
+    [Theory]
+    [InlineData("UTC", "2025-07-01 00:30", "strong", 0)]
+    [InlineData("America/New_York", "2025-06-30 20:30", "em", 1)]
+    public async Task Hydration_shows_the_users_time_and_warns_only_about_elements_that_differ(
+        string zone, string time, string part, int warned)
+    {
+        await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, TimezoneId = zone });
+        var page = await context.NewPageAsync();
+        var said = new List<string>();
+        page.Console += (_, m) =>
+        {
+            if (m.Type == "warning")
+            {
+                said.Add(m.Text);
+            }
+        };
+        await page.AddInitScriptAsync("""
+            document.addEventListener("readystatechange", () => {
+                if (document.readyState !== "interactive") return;
+                const p = document.querySelector("#moment");
+                window.__server = { p, text: p.textContent, part: document.querySelector("#part").innerHTML };
+            });
+            """);
+
+        await page.GotoAsync("/time");
+        await page.Locator("html[data-ready=true]").WaitForAsync();
+
+        Assert.Equal("2025-07-01 00:30", await page.EvaluateAsync<string>("() => window.__server.text"));
+        Assert.Equal("<strong>Morning</strong>", await page.EvaluateAsync<string>("() => window.__server.part"));
+        await Expect(page.Locator("#moment")).ToHaveTextAsync(time);
+        await Expect(page.Locator("#part > *")).ToHaveCountAsync(1);
+        await Expect(page.Locator("#part > " + part)).ToHaveCountAsync(1);
+        // The page kept the server's paragraph and changed its text.
+        Assert.True(await page.EvaluateAsync<bool>("() => document.querySelector('#moment') === window.__server.p"));
+        Assert.Equal(warned, said.Count);
+        Assert.All(said, w => Assert.StartsWith("NetWasm.UI: 1 prerendered or server-rendered node(s) did not match", w));
+    }
+
     [Fact]
     public async Task Hydrated_elements_handle_events()
     {

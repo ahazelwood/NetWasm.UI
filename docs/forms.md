@@ -314,8 +314,8 @@ project. It is opt-in for now:
 </PropertyGroup>
 ```
 
-Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it always did, and an
-`@bind:` option is an error that names the property. The C# binders above work either way.
+Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field, or a `[Reactive]` property of
+type `string` or `bool`, and an `@bind:` option is an error that names the property. The C# binders above work either way.
 
 With it, `@bind` picks the binder from the element and the overload from the bound value:
 
@@ -464,6 +464,7 @@ C# in the bound expression:
 ```
 
 - `@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
+  It also takes code to run, as an event does: `@bind:after="Save(item)"`.
 - `@bind:event` is `"input"` or `"change"`.
 - `@bind:debounce` can't be combined with `@bind:event="change"`; the build reports it.
 - Vue-style modifiers (`@bind.trim`, `@bind:number`) are reported too, with what to write instead.
