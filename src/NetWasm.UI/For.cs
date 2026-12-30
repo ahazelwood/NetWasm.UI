@@ -178,7 +178,7 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             seenVersion = log.Version;
             keyed.Begin();
             keyed.Replay = KeyedList.Unfinished;
-            if (replay && Tracker.Untracked(() => log.Replay(since, this)))
+            if (replay && Tracker.Untracked(() => !log.ShiftsTooMuch(since, this) && log.Replay(since, this)))
             {
                 keyed.Replay = KeyedList.Replayed;
                 return Array.Empty<T>();
@@ -207,6 +207,8 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             seenVersion = log.Version;
             return list.Snapshot();
         }
+
+        bool IChangeSink.Shows(object? item) => item is null || List.keyed!.Contains(List.key((T)item));
 
         private void TouchAll()
         {

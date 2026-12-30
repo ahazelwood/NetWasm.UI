@@ -72,6 +72,29 @@ equality rules as `Signal<T>`. It also adds a `NameSignal` property for APIs tha
 such as `Text(signal)`, form bindings or a component's `Signal<T>` prop. When the setter is more
 restricted than the property (`private set`), `NameSignal` is an `IReadOnlySignal<T>`.
 
+In a template, `@bind` takes the property's own name and binds the signal behind it, so you don't
+need `NameSignal` there:
+
+```html
+<input @bind="Draft" />
+@foreach (var item in Items)
+{
+    <input type="checkbox" @bind="item.Done" />
+}
+
+@code {
+    [Reactive("")] public partial string Draft { get; set; }
+}
+```
+
+With an object that may be null, bind through `?.`: `@bind="Selected?.Name"`. While `Selected` is null the
+input is empty and typing does nothing, and it follows `Selected` when that changes. A property with a
+`private set` can be bound in its own component's template, as only the component can set it; anywhere
+else that is the error `NWUI006`.
+
+The property has to be declared in the same project. For one from a referenced project or package, bind
+its signal: `@bind="item.DoneSignal"`.
+
 - It works in C# files and in `@code` blocks of `.nwui` templates. In a template, `@Count` reads it.
 - The property and every class around it must be `partial`, with `{ get; set; }` and no body.
   `static` properties and record classes work; structs do not. Other cases are build error
@@ -378,7 +401,11 @@ row that changed, so adding a row to a list of 10,000 costs one row:
 - `Add`, `Insert`, `RemoveAt`, `Move` and setting an index each go to their own row: an insert
   builds one row, a removal disposes one, and a move moves one. No other key is compared.
 - `Sort`, `ReplaceAll`, `Clear`, and more changes in one update than the list has items are compared
-  once by key instead, as a plain list is.
+  once by key instead, as a plain list is. An item changed in place in such an update needs `Touch(index)`,
+  also when it was removed and inserted again.
+- Many inserts, removals or moves far from the end of a long list in one update are compared once too, as
+  each would shift the rows after it. An update that also inserts an item it removed, or has a `Touch(index)`, is
+  applied one by one as before, so those rows show what changed in them.
 - An item you change in place is not seen, unless it is reactive itself. Call `Touch(index)`, as
   `Signal.Touch()` does for a signal: that row binds or renders again.
 - Keep the type `SignalList<T>` up to the `@foreach` or `Each`, also in a component's parameter. Typed as
