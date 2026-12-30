@@ -292,7 +292,7 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
     public bool Add(string connectionId, string group)
     {
         Check(group);
-        if (!connections.TryGetValue(connectionId, out var connection) || !connection.Join(group))
+        if (!connections.TryGetValue(connectionId, out var connection))
         {
             return false;
         }
@@ -300,6 +300,12 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
         var state = partitions.GetOrAdd(connection.Partition ?? string.Empty, static _ => new PartitionState());
         lock (state)
         {
+            // One that closed meanwhile has left its groups: it must not get into another one.
+            if (!connections.TryGetValue(connectionId, out var open) || open != connection || !connection.Join(group))
+            {
+                return false;
+            }
+
             Add(state.ByGroup, group, connection);
         }
 
@@ -310,17 +316,20 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
     public bool Remove(string connectionId, string group)
     {
         Check(group);
-        if (!connections.TryGetValue(connectionId, out var connection) || !connection.Leave(group))
+        if (!connections.TryGetValue(connectionId, out var connection)
+            || !partitions.TryGetValue(connection.Partition ?? string.Empty, out var state))
         {
             return false;
         }
 
-        if (partitions.TryGetValue(connection.Partition ?? string.Empty, out var state))
+        lock (state)
         {
-            lock (state)
+            if (!connection.Leave(group))
             {
-                Remove(state.ByGroup, group, connection);
+                return false;
             }
+
+            Remove(state.ByGroup, group, connection);
         }
 
         return true;
@@ -587,6 +596,7 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
 
         public Dictionary<string, HashSet<RealtimeConnection>> ByUser { get; } = new(StringComparer.Ordinal);
 
+        // Has a connection in a group when the connection's own groups have it: both change under this state's lock.
         public Dictionary<string, HashSet<RealtimeConnection>> ByGroup { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, HashSet<string>> UserGroups { get; } = new(StringComparer.Ordinal);
@@ -603,29 +613,22 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
                 return;
             }
 
-            hub.connections.TryRemove(connection.Id, out _);
             lock (state)
             {
+                // Under the lock too, so that attaching the same connection again waits until this is done.
+                hub.connections.TryRemove(connection.Id, out _);
                 state.All.Remove(connection);
                 if (connection.UserId is { } user)
                 {
                     Remove(state.ByUser, user, connection);
                 }
 
-                List<string>? empty = null;
-                foreach (var pair in state.ByGroup)
+                // Only its own groups: a node can have as many groups as connections, and they can all close at once.
+                if (connection.LeaveAll() is { } groups)
                 {
-                    if (pair.Value.Remove(connection) && pair.Value.Count == 0)
+                    foreach (var group in groups)
                     {
-                        (empty ??= new()).Add(pair.Key);
-                    }
-                }
-
-                if (empty is not null)
-                {
-                    foreach (var key in empty)
-                    {
-                        state.ByGroup.Remove(key);
+                        Remove(state.ByGroup, group, connection);
                     }
                 }
             }
