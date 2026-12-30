@@ -468,12 +468,12 @@ return Div(
     …);
 ```
 
-- `UpdateRequired` is true when the running version is no longer online, which is so after every deployment for now. A
-  page or worker that isn't loaded yet may then fail.
+- `UpdateRequired` is true when the running version is no longer online, so a page or worker that isn't loaded
+  yet may fail.
 - `ReloadOr(error.Reset)` asks now, for example [when a piece fails to load](code-splitting.md#after-a-new-deployment): it
   reloads the page if another version is online, and else calls what you pass.
 - `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
-  server function answers [`ContractMismatch`](server-functions.md#handle-errors).
+  server function answers [`ContractMismatch`](server-functions.md#keep-an-operation-for-open-pages).
 - Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
 - A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
   the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
@@ -505,6 +505,44 @@ Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`.
 
 `Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
 server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
+
+### Keep older versions online
+
+A page that is open during a deployment may still need a lazy piece or a worker of its version. Give
+publishing the folder of the last publish, and it keeps that version beside the new one:
+
+```shell
+dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish=out/current
+```
+
+| Property | Default | |
+|---|---|---|
+| `NetWasmUIPreviousPublish` | | The folder of the last publish, relative to the project (for an ASP.NET Core server, its `client` folder). Not the folder you publish to. |
+| `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
+| `NetWasmUIKeepVersionsMax` | `3` | How many older versions stay. |
+
+Versions are removed when you publish, not by a timer. In CI, download the last deployment's files first, or keep them as
+a build artifact. New visits always get the current version; server operations must
+[stay too](server-functions.md#keep-an-operation-for-open-pages) if an older page calls them.
+
+If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDays=0`, so the new folder doesn't
+have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
+CDN's cache: it may keep that folder for a year.
+
+### Go back to an earlier version
+
+A kept version can be put back without building it again:
+
+```shell
+dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=2.4.0 -p:PublishDir=out/new/
+```
+
+`nwui.version.txt` lists the versions and their names; either works here. This restores that version's pages, removes the current version and changes nothing
+if the version isn't there. Then deploy the folder. Pages that run the withdrawn version see `UpdateRequired`, as for a
+new version. Files that aren't versioned and the server stay as they are: roll those back yourself.
+
+The pages for this are in `v/<version>/nwui.pages/`. `MapNetWasmUI` and the templates' NetWasm server never send them. If another host protects some
+pages by their path, have it refuse `/v/*/nwui.pages/*` as well.
 
 ### Compiling
 

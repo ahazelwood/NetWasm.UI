@@ -102,7 +102,8 @@ is, the page loads again; if not, `Reset` tries the piece again:
 e => Div(P("Could not load the page."), Button("Retry", OnClick(() => AppVersion.ReloadOr(e.Reset))))
 ```
 
-`samples/LazyRouting` does this.
+`samples/LazyRouting` does this. To let open pages go on loading their own pieces,
+[keep the older version online](deployment.md#keep-older-versions-online).
 
 ## The rules for a call the build can split
 

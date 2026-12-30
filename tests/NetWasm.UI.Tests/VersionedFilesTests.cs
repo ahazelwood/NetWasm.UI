@@ -47,7 +47,7 @@ public sealed class VersionedFilesTests : IDisposable
     {
         var (code, output) = Versions(["--dir", Full(dir), .. more]);
         Assert.True(code == 0, output);
-        return Lines(dir)[0];
+        return Lines(dir)[0].Split(' ')[0];
     }
 
     private void Fails(string message, params string[] args)
@@ -233,7 +233,106 @@ public sealed class VersionedFilesTests : IDisposable
     }
 
     [Fact]
-    public void The_targets_publish()
+    public void Older_versions_stay_until_their_time_or_the_most_is_reached()
+    {
+        var versions = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            App("p" + i, wasm: "wasm " + i);
+            string[] previous = i == 0 ? [] : ["--previous", Full("p" + (i - 1)), "--today", $"2026-03-0{i}", "--keep-days", "14", "--keep-max", "3"];
+            versions.Add(Publish("p" + i, previous));
+        }
+
+        // The time counts from when a version was replaced, not from the last publish.
+        Assert.Equal([versions[4], versions[3] + " 2026-03-18", versions[2] + " 2026-03-17", versions[1] + " 2026-03-16"], Lines("p4"));
+        Assert.Equal("wasm 1", Read($"p4/v/{versions[1]}/browser/Shop.wasm"));
+        Assert.False(Directory.Exists(Full("p4/v/" + versions[0])));
+
+        App("later", wasm: "later");
+        Publish("later", "--previous", Full("p4"), "--today", "2026-03-17");
+        Assert.Equal([versions[4] + " 2026-03-31", versions[3] + " 2026-03-18"], Lines("later")[1..]);
+
+        App("none", wasm: "none");
+        Publish("none", "--previous", Full("p4"), "--keep-days", "0", "--today", "2026-03-06");
+        Assert.Single(Lines("none"));
+
+        // Nothing changed: the current version isn't also an older one.
+        App("same", wasm: "wasm 4");
+        Assert.Equal(versions[4], Publish("same", "--previous", Full("p4"), "--today", "2026-03-06"));
+        Assert.DoesNotContain(Lines("same")[1..], l => l.StartsWith(versions[4], StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_previous_publish_is_another_folder_and_may_have_no_version()
+    {
+        App("site");
+        Fails("two separate folders", "--dir", Full("site"), "--previous", Full("site"));
+        Fails("two separate folders", "--dir", Full("site"), "--previous", root);
+        Fails("not a whole number", "--dir", Full("site"), "--previous", Full("missing"), "--keep-days", "soon");
+        Assert.Equal(Page, Read("site/index.html"));
+
+        Publish("site", "--previous", Full("missing"));
+        Assert.Single(Lines("site"));
+    }
+
+    [Fact]
+    public void A_rollback_puts_the_kept_version_online_and_withdraws_the_other()
+    {
+        App("one", page: Page.Replace("Shop", "First"));
+        Write("one/about.html", "<p>one</p>");
+        var one = Publish("one");
+        App("two", wasm: "two");
+        Write("two/only-two.html", "<p>two</p>");
+        var two = Publish("two", "--previous", Full("one"));
+
+        var (code, output) = Versions(["--dir", Full("two"), "--rollback", one]);
+        Assert.True(code == 0, output);
+        Assert.Equal([one], Lines("two"));
+        Assert.Equal(Read("one/index.html"), Read("two/index.html"));
+        Assert.True(File.Exists(Full("two/about.html")));
+        Assert.False(File.Exists(Full("two/only-two.html")));
+        Assert.False(Directory.Exists(Full("two/v/" + two)));
+        Assert.Contains($"/v/{one}/browser/Shop.mjs", Read("two/app.mjs"));
+    }
+
+    [Fact]
+    public void A_rollback_takes_a_name_that_only_one_version_has()
+    {
+        App("one");
+        var one = Publish("one", "--name", "2.4.0");
+        App("two", wasm: "two");
+        var two = Publish("two", "--name", "2.4.0", "--previous", Full("one"));
+        App("three", wasm: "three");
+        Publish("three", "--name", "2.4.1", "--previous", Full("two"));
+        Fails($"'2.4.0' is the name of {two} and {one}", "--dir", Full("three"), "--rollback", "2.4.0");
+
+        App("four", wasm: "four");
+        Publish("four", "--name", "2.4.2", "--previous", Full("three"), "--keep-max", "1");
+        var (code, output) = Versions(["--dir", Full("four"), "--rollback", "2.4.1"]);
+        Assert.True(code == 0, output);
+        Assert.EndsWith(" 2.4.1", Assert.Single(Lines("four")));
+        Assert.Contains("content=\"2.4.1\"", Read("four/index.html"));
+    }
+
+    [Theory]
+    [InlineData("../../outside", "has no version '../../outside'")]
+    [InlineData("0123456789abcdef", "has no version '0123456789abcdef'")]
+    [InlineData("current", "is the current version already")]
+    public void A_rollback_to_anything_else_changes_nothing(string to, string message)
+    {
+        App("site");
+        var v = Publish("site");
+        var before = Read("site/index.html");
+        Fails(message, "--dir", Full("site"), "--rollback", to == "current" ? v : to);
+        Assert.Equal(before, Read("site/index.html"));
+        Assert.Equal([v], Lines("site"));
+
+        App("plain");
+        Fails("has no nwui.version.txt", "--dir", Full("plain"), "--rollback", "2.4.1");
+    }
+
+    [Fact]
+    public void The_targets_publish_keep_and_roll_back()
     {
         var build = Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build");
         Write("client/Shop.csproj", $"""
@@ -254,7 +353,7 @@ public sealed class VersionedFilesTests : IDisposable
         App("client/out 1");
         var (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 1/"]);
         Assert.True(code == 0, output);
-        var one = Lines("client/out 1")[0];
+        var one = Lines("client/out 1")[0].Split(' ')[0];
         Assert.Contains($"published [{one}]", output);
         Assert.True(File.Exists(Full($"client/out 1/v/{one}/private/plan.pdf")));
         Assert.DoesNotContain("nwui-version", Read("client/out 1/index.html"));
@@ -270,6 +369,24 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.NotEqual(0, code);
         Assert.Contains("NetWasmUIVersionName is 'v1`id`'", output);
         Assert.True(Directory.Exists(Full("client/out 4/browser")));
+
+        App("client/out 2", wasm: "two");
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 2/", "-p:NetWasmUIPreviousPublish=out 1/"]);
+        Assert.True(code == 0, output);
+        Assert.Contains($"published [{Lines("client/out 2")[0].Split(' ')[0]}]", output);
+        Assert.StartsWith(one, Lines("client/out 2")[1]);
+
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIRollback", "-p:PublishDir=out 2/", "-p:NetWasmUIRollbackTo=" + one]);
+        Assert.True(code == 0, output);
+        Assert.StartsWith(one, Assert.Single(Lines("client/out 2")));
+
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIRollback", "-p:PublishDir=out 2/", "-p:NetWasmUIRollbackTo=x"]);
+        Assert.NotEqual(0, code);
+        Assert.Contains("has no version 'x'", output);
+
+        (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIRollback", "-p:PublishDir=out 2/", "-p:NetWasmUIRollbackTo=x`id`"]);
+        Assert.NotEqual(0, code);
+        Assert.Contains("NetWasmUIRollbackTo is 'x`id`'", output);
     }
 
     [Theory]
