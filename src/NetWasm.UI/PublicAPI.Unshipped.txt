@@ -13,10 +13,59 @@ NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null
 NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
 static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
+static NetWasm.UI.Html.OnFormReset(NetWasm.UI.Element! control, System.Action! handler) -> System.IDisposable!
 static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
 virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool
 static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
+NetWasm.UI.Keys
+NetWasm.UI.DomEvent.CtrlOrMeta.get -> bool
+NetWasm.UI.DomEvent.Is(string! key) -> bool
+NetWasm.UI.DomEvent.Is(string! key, NetWasm.UI.EventModifiers modifiers) -> bool
+static NetWasm.UI.TemplateRuntime.IsKey(string! keys, NetWasm.UI.DomEvent e) -> bool
+static NetWasm.UI.TemplateRuntime.OnKeys(string! keys, System.Action! handler) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.OnKeys(string! keys, System.Action<NetWasm.UI.DomEvent>! handler) -> System.Action<NetWasm.UI.DomEvent>!
+const NetWasm.UI.Keys.Enter = "Enter" -> string!
+const NetWasm.UI.Keys.Space = " " -> string!
+const NetWasm.UI.Keys.Escape = "Escape" -> string!
+const NetWasm.UI.Keys.Tab = "Tab" -> string!
+const NetWasm.UI.Keys.Backspace = "Backspace" -> string!
+const NetWasm.UI.Keys.Delete = "Delete" -> string!
+const NetWasm.UI.Keys.Insert = "Insert" -> string!
+const NetWasm.UI.Keys.ArrowUp = "ArrowUp" -> string!
+const NetWasm.UI.Keys.ArrowDown = "ArrowDown" -> string!
+const NetWasm.UI.Keys.ArrowLeft = "ArrowLeft" -> string!
+const NetWasm.UI.Keys.ArrowRight = "ArrowRight" -> string!
+const NetWasm.UI.Keys.Home = "Home" -> string!
+const NetWasm.UI.Keys.End = "End" -> string!
+const NetWasm.UI.Keys.PageUp = "PageUp" -> string!
+const NetWasm.UI.Keys.PageDown = "PageDown" -> string!
+const NetWasm.UI.Keys.ContextMenu = "ContextMenu" -> string!
+const NetWasm.UI.Keys.Control = "Control" -> string!
+const NetWasm.UI.Keys.Shift = "Shift" -> string!
+const NetWasm.UI.Keys.Alt = "Alt" -> string!
+const NetWasm.UI.Keys.Meta = "Meta" -> string!
+const NetWasm.UI.Keys.F1 = "F1" -> string!
+const NetWasm.UI.Keys.F2 = "F2" -> string!
+const NetWasm.UI.Keys.F3 = "F3" -> string!
+const NetWasm.UI.Keys.F4 = "F4" -> string!
+const NetWasm.UI.Keys.F5 = "F5" -> string!
+const NetWasm.UI.Keys.F6 = "F6" -> string!
+const NetWasm.UI.Keys.F7 = "F7" -> string!
+const NetWasm.UI.Keys.F8 = "F8" -> string!
+const NetWasm.UI.Keys.F9 = "F9" -> string!
+const NetWasm.UI.Keys.F10 = "F10" -> string!
+const NetWasm.UI.Keys.F11 = "F11" -> string!
+const NetWasm.UI.Keys.F12 = "F12" -> string!
+NetWasm.UI.Reactive.EffectAttribute
+NetWasm.UI.Reactive.EffectAttribute.EffectAttribute() -> void
+NetWasm.UI.Reactive.WatchAttribute
+NetWasm.UI.Reactive.WatchAttribute.Member.get -> string!
+NetWasm.UI.Reactive.WatchAttribute.WatchAttribute(string! member) -> void
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
 static NetWasm.UI.TemplateRuntime.AnimatedMatch(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content

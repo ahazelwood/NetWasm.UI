@@ -797,7 +797,18 @@ public static class Renderer
         return handlerId;
     }
 
-    /// <summary>Removes a document/window listener or a resize observation.</summary>
+    /// <summary>Registers a listener that the host learns of apart from the batch (see <see cref="WatchFormReset"/>).</summary>
+    internal static int AddHandler(UI.Listener listener)
+    {
+        var handlerId = nextHandlerId++;
+        handlers[handlerId] = listener;
+        return handlerId;
+    }
+
+    /// <summary>Asks the host to dispatch form resets to a handler (see <see cref="IFormResetHost"/>); null when it can't.</summary>
+    internal static IDisposable? WatchFormReset(int controlId, int handlerId) => (host as IFormResetHost)?.OnFormReset(controlId, handlerId);
+
+    /// <summary>Removes a document/window listener, a resize observation or a form reset handler.</summary>
     internal static void RemoveGlobalListener(int handlerId)
     {
         if (handlers.Remove(handlerId))

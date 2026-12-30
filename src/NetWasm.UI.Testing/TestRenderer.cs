@@ -165,7 +165,8 @@ public sealed class TestRenderer : IDisposable
     /// document down, then bubbles up to the element's ancestors and to document and window listeners, stopping
     /// where a listener has <c>:stopPropagation</c>. <c>TargetId</c> and, for listeners registered with
     /// <c>within</c>, <c>Inside</c> are filled in, and <c>TargetMatches</c> and <c>TargetAttribute</c> answer for
-    /// <paramref name="element"/>, with the selectors <see cref="Find"/> takes.
+    /// <paramref name="element"/>, with the selectors <see cref="Find"/> takes, until the dispatch ends: after an
+    /// <c>await</c> they give false and null, as in a browser.
     /// </summary>
     public void Dispatch(TestElement element, DomEvent e)
     {
@@ -178,6 +179,7 @@ public sealed class TestRenderer : IDisposable
         }
 
         SettlePointerCapture(e);
+        using var given = new FakeTarget(dom, target);
         Scheduler.Batch(() =>
         {
             var path = new List<FakeDomHost.FakeNode>();
@@ -186,7 +188,7 @@ public sealed class TestRenderer : IDisposable
                 path.Add(n);
             }
 
-            var targeted = e with { TargetId = target.Id, GivenTarget = new FakeTarget(dom, target) };
+            var targeted = e with { TargetId = target.Id, GivenTarget = given };
             for (var i = path.Count - 1; i >= 0; i--)
             {
                 if (Deliver(path[i], targeted, capture: true))
@@ -290,6 +292,32 @@ public sealed class TestRenderer : IDisposable
         FakeTextSelection.Select(dom.Document, element.Node, new SelectionRange(start, end, backward));
     }
 
+    /// <summary>
+    /// Resets a <c>&lt;form&gt;</c> as a browser does: fires <c>reset</c> at it, puts its inputs, selects and textareas back
+    /// to what their attributes say, and then calls the <c>Html.OnFormReset</c> handlers of its controls. It doesn't
+    /// notice a handler that prevents the reset: dispatch <c>reset</c> yourself to test one.
+    /// </summary>
+    public void ResetForm(TestElement form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        if (form.Tag != "form")
+        {
+            throw new ArgumentException($"<{form.Tag}> is not a form.", nameof(form));
+        }
+
+        Dispatch(form, new DomEvent("reset"));
+        dom.ResetControls(form.Node);
+
+        // Each in an update of its own, as each comes in a task of its own; one may remove a control that is still to come.
+        foreach (var (handlerId, control) in dom.FormResets.ToArray())
+        {
+            if (dom.FormResets.ContainsKey(handlerId) && dom.FormOf(control) == form.Node)
+            {
+                Renderer.Dispatch(handlerId, new DomEvent("reset"));
+            }
+        }
+    }
+
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>
     public void DispatchDocument(DomEvent e)
     {
@@ -390,7 +418,8 @@ public sealed class TestRenderer : IDisposable
         // Not GetRect: the host counts the app's reads, and this one is the test's.
         dom.Rects.TryGetValue(node.Id, out var rect);
         var at = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height);
-        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at, GivenTarget = new FakeTarget(dom, node) };
+        using var given = new FakeTarget(dom, node);
+        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at, GivenTarget = given };
         // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
         // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
         // checked above, so the parents lead to the document.

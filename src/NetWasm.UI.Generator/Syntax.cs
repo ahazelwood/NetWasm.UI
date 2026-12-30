@@ -332,6 +332,9 @@ internal sealed class TAttribute
     /// <summary>For directive attributes (<c>@onclick</c>, <c>@bind</c>…): the C# value.</summary>
     public Directive? Code { get; set; }
 
+    /// <summary>The C# value was written with the optional '@', which <see cref="Code"/> leaves out.</summary>
+    public bool HasAt { get; set; }
+
     public bool IsDirective => Name.StartsWith("@", System.StringComparison.Ordinal);
 }
 

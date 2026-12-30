@@ -96,7 +96,7 @@ internal static class TemplateCompiler
     /// components and of referenced libraries' (see <see cref="LibraryTextSlotsOf"/> and <see cref="ClassTextSlotsOf"/>).
     /// </param>
     /// <param name="lazyTypes">What the name <c>Lazy</c> can mean in the project (see <see cref="LazyName"/>).</param>
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null)
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null, string? ownEffects = null, string? symbols = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
@@ -139,7 +139,7 @@ internal static class TemplateCompiler
                 : new HashSet<string>(textSlots!.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries), System.StringComparer.Ordinal);
 
             var warnings = new List<TemplateException>();
-            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attributes, slots, lazyTypes);
+            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attributes, slots, lazyTypes, ownEffects, symbols);
             List<TemplateDiagnostic>? found = null;
             if (warnings.Count > 0)
             {
@@ -167,6 +167,28 @@ internal static class TemplateCompiler
                 0,
                 1);
             return new CompiledTemplate(path, hint, null, ToTemplateDiagnostic(ex, text, SourceText.From(text)));
+        }
+    }
+
+    /// <summary>The namespace of a template that may have <c>[Effect]</c> or <c>[Watch]</c> methods (<see cref="EffectNames.OwnOf"/>); null for any other.</summary>
+    public static string? EffectScopeOf(string path, string text, string? rootNamespace, string? projectDir, string? templateBlocks)
+    {
+        if (!EffectNames.MayBeIn(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            var file = TemplateParser.Parse(text, templateBlocks);
+            return EffectNames.MayBeIn(file)
+                ? file.Namespace?.Code.Trim() ?? NamespaceOf(RelativeDirectory(path, projectDir), rootNamespace) ?? string.Empty
+                : null;
+        }
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
+        {
+            // Compile reports the error for this file.
+            return null;
         }
     }
 
@@ -367,9 +389,9 @@ internal static class TemplateCompiler
     /// text.
     /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null, string? ownEffects = null, string? symbols = null)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes, textSlots, lazyTypes);
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes, textSlots, lazyTypes, ownEffects, symbols);
         if (probe.Source is null)
         {
             // A template error: report it as the final pass would.
@@ -1558,6 +1580,7 @@ internal static class TemplateCompiler
             // The @code forms of the C# generators' diagnostics keep their ids (TemplateReactive).
             "NWUI021" => ReactiveClassGenerator.MutableCollection,
             "NWUI024" => ComputedGenerator.ComputedError,
+            "NWUI025" => EffectMethodCheck.EffectError,
             _ => ParseError,
         };
         return Diagnostic.Create(descriptor, Location.Create(t.Path, d.Span, d.Lines), d.Message);
@@ -1867,24 +1890,35 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (p, _) => LazyName.Join(p.Left.Left.Concat(p.Left.Right).Append(p.Right)))
             .WithTrackingName(LazyName.Step);
 
+        // An app's own attributes named Effect or Watch, looked up only for the namespaces of templates that may use them.
+        var ownEffects = sources.Combine(options)
+            .Select(static (p, _) => TemplateCompiler.EffectScopeOf(p.Left.Path, p.Left.Text, p.Right.Namespace, p.Right.ProjectDir, p.Left.Blocks))
+            .Where(static n => n is not null)
+            .Collect()
+            .Select(static (all, _) => all.IsEmpty ? null : string.Join("|", new SortedSet<string>(all.Select(static n => n!), System.StringComparer.Ordinal)))
+            .Combine(context.CompilationProvider)
+            .Select(static (p, ct) => p.Left is null ? string.Empty : EffectNames.OwnOf(p.Left, p.Right, ct));
+        var symbols = context.ParseOptionsProvider.Select(static (o, _) => string.Join(";", o.PreprocessorSymbolNames));
+
         var inputs = sources
             .Combine(options)
             .Combine(reactiveProps)
             .Combine(constructors)
             .Combine(generics)
             .Combine(events)
-            .Combine(properties.Combine(textSlots).Combine(lazyTypes))
+            .Combine(properties.Combine(textSlots).Combine(lazyTypes.Combine(ownEffects.Combine(symbols))))
             .Select(static (pair, _) => new TemplateInput(
                 pair.Left.Left.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Left.Left.Text, pair.Left.Left.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Left.Left.Right.ProjectDir,
                 pair.Left.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right.Left.Left,
-                pair.Left.Left.Left.Left.Left.Left.Blocks, pair.Left.Left.Left.Left.Left.Left.Attribute, pair.Right.Left.Right, pair.Right.Right));
+                pair.Left.Left.Left.Left.Left.Left.Blocks, pair.Left.Left.Left.Left.Left.Left.Attribute, pair.Right.Left.Right, pair.Right.Right.Left,
+                pair.Right.Right.Right.Left, pair.Right.Right.Right.Right));
 
         // Most templates compile from their text alone, and stay cached while C# code changes.
         var templates = inputs
             .Where(static t => !t.NeedsTypes)
             .Select(static (t, _) => TemplateCompiler.Compile(
                 t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
-                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes, t.TextSlots, t.LazyTypes));
+                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes, t.TextSlots, t.LazyTypes, t.OwnEffects, t.Symbols));
 
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
@@ -1906,7 +1940,8 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
                 pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots, pair.Left.Left.LazyTypes));
+                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots, pair.Left.Left.LazyTypes,
+                pair.Left.Left.OwnEffects, pair.Left.Left.Symbols));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -1994,7 +2029,7 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
 internal sealed class TemplateInput : System.IEquatable<TemplateInput>
 {
-    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null)
+    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttributes = null, string? textSlots = null, string? lazyTypes = null, string? ownEffects = null, string? symbols = null)
     {
         Path = path;
         Text = text;
@@ -2012,6 +2047,13 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
 
         // Only a template with a <Lazy> tag reads them, so a new type of that name compiles no other template again.
         LazyTypes = text.IndexOf("<Lazy", System.StringComparison.Ordinal) >= 0 ? lazyTypes ?? string.Empty : string.Empty;
+
+        // Likewise for a template without an [Effect] or [Watch] method.
+        if (EffectNames.MayBeIn(text))
+        {
+            OwnEffects = ownEffects;
+            Symbols = symbols;
+        }
     }
 
     public string Path { get; }
@@ -2037,6 +2079,12 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     /// <summary>What the name <c>Lazy</c> can mean (see <see cref="LazyName"/>); empty for a template without a <c>&lt;Lazy&gt;</c> tag.</summary>
     public string LazyTypes { get; }
 
+    /// <summary>The app's own attributes named <c>Effect</c> or <c>Watch</c> (<see cref="EffectNames.OwnOf"/>); null for a template that names neither.</summary>
+    public string? OwnEffects { get; }
+
+    /// <summary>The preprocessor symbols, separated by <c>;</c>; null for a template that names neither attribute.</summary>
+    public string? Symbols { get; }
+
     /// <summary>
     /// Whether types from the compilation are needed, only with model binding on: for a template that may bind (a cheap
     /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else), or that gives
@@ -2051,7 +2099,8 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public bool Equals(TemplateInput? other) =>
         other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir
         && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events && Props == other.Props
-        && Blocks == other.Blocks && ElementAttributes == other.ElementAttributes && TextSlots == other.TextSlots && LazyTypes == other.LazyTypes;
+        && Blocks == other.Blocks && ElementAttributes == other.ElementAttributes && TextSlots == other.TextSlots && LazyTypes == other.LazyTypes
+        && OwnEffects == other.OwnEffects && Symbols == other.Symbols;
 
     public override bool Equals(object? obj) => Equals(obj as TemplateInput);
 

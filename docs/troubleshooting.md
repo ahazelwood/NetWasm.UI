@@ -38,6 +38,9 @@ The dev server sends `Cache-Control: no-cache`, so a normal reload is enough. Ot
 cache `browser/*.wasm`, because NetWasm file names do not change between builds. See
 [Caching](deployment.md#caching).
 
+If a worker call fails with "A value between the app and a worker can't be read: they may be from
+different builds", the browser has an old file of the app or of the worker.
+
 ## A change does not show up
 
 `Build()` runs once, so a value only updates where the framework can track it:
@@ -77,6 +80,10 @@ Use `UserTime.Now` and `UserTime.Today`. See [Show times in the user's time zone
   it. Check that the project references NwUi and that `InterceptorsNamespaces` includes
   `NetWasm.UI.Generated`.
 
+- **`NWUI101`.** A worker contract has a method or a type that can't be sent; the message names it. For
+  a type that contains itself, such as a tree node, give the contract a `JsonContext`. See
+  [Send your own types](workers.md#send-your-own-types).
+
 ### Package and reflection errors
 
 - **`NU1202` for a NuGet package.** The package has only assets NetWasm cannot use. NetWasm can
@@ -96,8 +103,9 @@ Use `UserTime.Now` and `UserTime.Today`. See [Show times in the user's time zone
   A host function used as `JSSubscription` must return an object with a `dispose()` method. See
   [JavaScript interop](js-interop.md#pitfalls).
 - **`NWSDK108` for `nwui.dom`, `nwui.binding`, `nwui.files`, `nwui.announce`, `nwui.resize`,
-  `nwui.events`, `nwui.pointer`, `nwui.target`, `nwui.capslock`, `nwui.capture`, `nwui.selection`, `nwui.textselection` or
-  `nwui.scroll`.** The app sets `NetWasmUIAddDomModule=false` and passes its own host to `open()`.
+  `nwui.events`, `nwui.pointer`, `nwui.target`, `nwui.capslock`, `nwui.keys`, `nwui.capture`, `nwui.selection`,
+  `nwui.textselection`, `nwui.scroll` or `nwui.formreset`.** The app sets `NetWasmUIAddDomModule=false` and passes its own
+  host to `open()`.
   Declare the modules with
   `<NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />`; see
   [Embedding](embedding.md).

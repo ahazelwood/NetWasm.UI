@@ -36,12 +36,14 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\pointer.mjs" Module="nwui.pointer" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\target.mjs" Module="nwui.target" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capslock.mjs" Module="nwui.capslock" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keys.mjs" Module="nwui.keys" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capture.mjs" Module="nwui.capture" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\selection.mjs" Module="nwui.selection" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\textselection.mjs" Module="nwui.textselection" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\formreset.mjs" Module="nwui.formreset" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keep.mjs" Module="nwui.keep" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\time.mjs" Module="nwui.time" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />

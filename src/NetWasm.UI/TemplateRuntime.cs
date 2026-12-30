@@ -308,6 +308,83 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Invoke(Action<DomEvent> handler, DomEvent e) => handler(e);
 
+    // ---- @onkeydown:keys="Enter Ctrl+S" ----
+
+    /// <summary>The handler of an event with <c>:keys</c>: runs <paramref name="handler"/> for the keys of the list only.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> OnKeys(string keys, Action handler) => e =>
+    {
+        if (IsKey(keys, e))
+        {
+            handler();
+        }
+    };
+
+    /// <inheritdoc cref="OnKeys(string, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> OnKeys(string keys, Action<DomEvent> handler) => e =>
+    {
+        if (IsKey(keys, e))
+        {
+            handler(e);
+        }
+    };
+
+    /// <summary>
+    /// Whether <paramref name="keys"/> names the key of <paramref name="e"/>, by the rules of
+    /// <see cref="Dom.ListenerFlags.PreventDefaultKeys"/>. The template compiler has checked the list and put one space
+    /// between its keys. Read in place on each event, as it is short and a parsed copy would be kept for every listener.
+    /// Never while an input method composes text: the Enter that commits it would send a half-written message.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool IsKey(string keys, DomEvent e)
+    {
+        for (var start = 0; start < keys.Length;)
+        {
+            var end = keys.IndexOf(' ', start);
+            if (end < 0)
+            {
+                end = keys.Length;
+            }
+
+            // The last '+' that is not the final character ends the modifiers, so "+" and "Ctrl++" name the plus key.
+            var modifiers = EventModifiers.None;
+            var name = start;
+            for (var i = start; i < end - 1; i++)
+            {
+                if (keys[i] == '+' && i > start)
+                {
+                    // The first letter tells the four apart.
+                    modifiers |= keys[name] switch
+                    {
+                        'C' => EventModifiers.Ctrl,
+                        'A' => EventModifiers.Alt,
+                        'S' => EventModifiers.Shift,
+                        _ => EventModifiers.Meta,
+                    };
+                    name = i + 1;
+                }
+            }
+
+            // A key named without Shift also matches with Shift held.
+            if (((e.Modifiers ^ modifiers) & ~EventModifiers.Shift) == 0 && (e.Shift || (modifiers & EventModifiers.Shift) == 0)
+                && IsKeyName(keys, name, end - name, e))
+            {
+                // Asked last, for a key of the list only: it is a call to the browser.
+                return !e.Composes;
+            }
+
+            start = end + 1;
+        }
+
+        return false;
+    }
+
+    private static bool IsKeyName(string keys, int start, int length, DomEvent e) =>
+        length == 5 && string.CompareOrdinal(keys, start, "Space", 0, 5) == 0 ? e.Key == Keys.Space
+            : length == 1 ? e.Key.Length == 1 && char.ToLowerInvariant(e.Key[0]) == char.ToLowerInvariant(keys[start])
+            : e.Key.Length == length && string.CompareOrdinal(keys, start, e.Key, 0, length) == 0;
+
     // ---- @on… given code to run ----
     // The generator emits @onclick="Flip(post)" as Handler(() => Flip(post)). A call that returns a handler is a value
     // of the attribute too (@onclick="MakeHandler(post)"), and only the call's type tells the two apart: C# prefers an

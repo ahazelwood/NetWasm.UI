@@ -48,7 +48,7 @@ flowchart TB
 | `src/NetWasm.UI.Primitives` | Headless components built on the core: dialog, popover, menu, select, combobox, command, tabs, accordion, focus scope and more. `netstandard2.1`. |
 | `src/NetWasm.UI.Testing` | `TestRenderer` and `FakeDomHost`, for unit tests of components. `net10.0`. |
 | `src/NetWasm.UI.Workers` | Typed C# Web Workers: `AddWorker<T>()` and `AddWorkerPool<T>()`. `net10.0-netwasm` and `netstandard2.1`. |
-| `src/NetWasm.UI.Workers.Generator` | Source generator for `[WorkerContract]` interfaces: the proxy an app calls and the `[JSExport]` methods a worker exports (`netstandard2.0`). |
+| `src/NetWasm.UI.Workers.Generator` | Source generator for `[WorkerContract]` interfaces: the proxy an app calls, the `[JSExport]` methods a worker exports, and the code that sends your own types between them as bytes (`netstandard2.0`). |
 
 The core talks to the browser only through `IDomHost` (`ApplyBatch`). That is why unit tests can
 run on `net10.0` against `FakeDomHost`, an in-memory decoder of the same protocol.

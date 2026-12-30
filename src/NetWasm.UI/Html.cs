@@ -464,6 +464,27 @@ public static class Html
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);
 
     /// <summary>
+    /// Calls <paramref name="changed"/> with the new and the old value each time <paramref name="value"/> gives another
+    /// one: <c>Watch(() => Selected, (now, before) => Log(before, now))</c>. Not for the value it starts with; for code
+    /// that also runs at the start, or that follows whatever it reads, see <see cref="Effect"/>.
+    /// </summary>
+    /// <remarks>
+    /// Only what <paramref name="value"/> reads is followed. <paramref name="changed"/> runs once per update, as an event
+    /// handler does: it may write signals, and an exception goes to the nearest <c>ErrorBoundary</c>. It stops with the
+    /// component or branch it was started in; dispose the returned handle to stop it earlier.
+    /// </remarks>
+    public static IDisposable Watch<T>(Func<T> value, Action<T, T> changed) => new Watcher<T>(value, changed);
+
+    /// <summary>As <see cref="Watch{T}(Func{T}, Action{T, T})"/>, with the new value only.</summary>
+    public static IDisposable Watch<T>(Func<T> value, Action<T> changed) => new Watcher<T>(value, (now, _) => changed(now));
+
+    /// <summary>As <see cref="Watch{T}(Func{T}, Action{T, T})"/>, for a signal: <c>Watch(count, (now, before) => …)</c>.</summary>
+    public static IDisposable Watch<T>(IReadOnlySignal<T> signal, Action<T, T> changed) => new Watcher<T>(() => signal.Value, changed);
+
+    /// <summary>As <see cref="Watch{T}(IReadOnlySignal{T}, Action{T, T})"/>, with the new value only.</summary>
+    public static IDisposable Watch<T>(IReadOnlySignal<T> signal, Action<T> changed) => new Watcher<T>(() => signal.Value, (now, _) => changed(now));
+
+    /// <summary>
     /// Runs <paramref name="tick"/> every <paramref name="milliseconds"/> until the current component/branch
     /// (or effect run) is torn down, or until the returned handle is disposed. Each tick is one batched update;
     /// an exception goes to the nearest <c>ErrorBoundary</c>. Call it while building a component or inside an Effect.
@@ -532,6 +553,19 @@ public static class Html
     /// changed since (call <see cref="Element.GetRect"/> for the size at that moment). Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
+
+    /// <summary>
+    /// Calls <paramref name="handler"/> after the form of <paramref name="control"/> was reset, by a
+    /// <c>&lt;button type="reset"&gt;</c> or <c>form.reset()</c>. The browser puts its own inputs back to their initial
+    /// values, but doesn't tell a control that keeps its value in a signal: <c>OnFormReset(root, () => value.Value = initial)</c>.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="control"/> is a form control, also one tied to its form with the <c>form</c> attribute, or any
+    /// element inside the form, which is looked up at each reset. The handler runs once the browser has reset its own
+    /// controls, and not when a listener prevented the reset. Owned like
+    /// <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>. It never runs on a server.
+    /// </remarks>
+    public static IDisposable OnFormReset(Element control, Action handler) => GlobalListener.FormReset(control, handler);
 
     /// <summary>
     /// The node id of the focused element (compare with <see cref="Node.Id"/>), or 0. Same rules as

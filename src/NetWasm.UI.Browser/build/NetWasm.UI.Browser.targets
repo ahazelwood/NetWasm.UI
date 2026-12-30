@@ -14,12 +14,14 @@
     <NetWasmUIPointerModulePath>$(MSBuildThisFileDirectory)pointer.mjs</NetWasmUIPointerModulePath>
     <NetWasmUITargetModulePath>$(MSBuildThisFileDirectory)target.mjs</NetWasmUITargetModulePath>
     <NetWasmUICapsLockModulePath>$(MSBuildThisFileDirectory)capslock.mjs</NetWasmUICapsLockModulePath>
+    <NetWasmUIKeysModulePath>$(MSBuildThisFileDirectory)keys.mjs</NetWasmUIKeysModulePath>
     <NetWasmUICaptureModulePath>$(MSBuildThisFileDirectory)capture.mjs</NetWasmUICaptureModulePath>
     <NetWasmUISelectionModulePath>$(MSBuildThisFileDirectory)selection.mjs</NetWasmUISelectionModulePath>
     <NetWasmUITextSelectionModulePath>$(MSBuildThisFileDirectory)textselection.mjs</NetWasmUITextSelectionModulePath>
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
     <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
+    <NetWasmUIFormResetModulePath>$(MSBuildThisFileDirectory)formreset.mjs</NetWasmUIFormResetModulePath>
     <NetWasmUIKeepModulePath>$(MSBuildThisFileDirectory)keep.mjs</NetWasmUIKeepModulePath>
     <NetWasmUITimeModulePath>$(MSBuildThisFileDirectory)time.mjs</NetWasmUITimeModulePath>
   </PropertyGroup>
@@ -43,6 +45,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUITargetModulePath)" Module="nwui.target" />
     <!-- Whether Caps Lock is on (DomEvent.CapsLock). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUICapsLockModulePath)" Module="nwui.capslock" />
+    <!-- Whether an input method composes text (@onkeydown:keys). The build bundles it only into apps with such a list. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIKeysModulePath)" Module="nwui.keys" />
     <!-- Whether an element holds a pointer (Element.HasPointerCapture). The build bundles it only into apps that ask. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUICaptureModulePath)" Module="nwui.capture" />
     <!-- The selection of a text field (Element.GetSelectionRange). The build bundles it only into apps that read it. -->
@@ -55,6 +59,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollToModulePath)" Module="nwui.scrollto" />
     <!-- The element's rect with resize observations (Html.OnResize). The build bundles it only into apps that observe sizes. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIResizeModulePath)" Module="nwui.resize" />
+    <!-- Telling a control that its form was reset (Html.OnFormReset). The build bundles it only into apps that use it. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIFormResetModulePath)" Module="nwui.formreset" />
     <!-- Scroll positions and focus of kept pages. The build bundles it only into apps that keep some. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIKeepModulePath)" Module="nwui.keep" />
     <!-- The user's time zone (UserTime). The build bundles it only into apps that use it. -->
