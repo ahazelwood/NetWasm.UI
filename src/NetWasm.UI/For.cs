@@ -1035,10 +1035,12 @@ internal sealed class KeyedList : IDisposable
                 }
             }
 
-            // Walk the middle backwards so the reference node is always already in position.
             var referenceId = oldEnd < oldCount ? NodeAt(oldEnd)!.Id : anchor.Id;
-            for (var i = newEnd - 1; i >= start; i--)
+            // Only new rows go in first to last, all before the same node: a browser takes longer to put a row in front of
+            // one it just got. Otherwise the middle is walked backwards, so the reference is always already in position.
+            for (var n = 0; n < size; n++)
             {
+                var i = anySurvivor ? newEnd - 1 - n : start + n;
                 int nodeId;
 
                 if (sequence[i - start] >= 0)
@@ -1060,7 +1062,10 @@ internal sealed class KeyedList : IDisposable
                     continue;
                 }
 
-                referenceId = nodeId;
+                if (anySurvivor)
+                {
+                    referenceId = nodeId;
+                }
             }
 
             // The suffix moves to follow the new middle (Array.Copy handles the overlap), then the middle goes in.
