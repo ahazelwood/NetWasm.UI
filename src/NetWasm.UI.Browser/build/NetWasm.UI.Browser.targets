@@ -14,6 +14,7 @@
     <NetWasmUIPointerModulePath>$(MSBuildThisFileDirectory)pointer.mjs</NetWasmUIPointerModulePath>
     <NetWasmUITargetModulePath>$(MSBuildThisFileDirectory)target.mjs</NetWasmUITargetModulePath>
     <NetWasmUICapsLockModulePath>$(MSBuildThisFileDirectory)capslock.mjs</NetWasmUICapsLockModulePath>
+    <NetWasmUIKeysModulePath>$(MSBuildThisFileDirectory)keys.mjs</NetWasmUIKeysModulePath>
     <NetWasmUICaptureModulePath>$(MSBuildThisFileDirectory)capture.mjs</NetWasmUICaptureModulePath>
     <NetWasmUISelectionModulePath>$(MSBuildThisFileDirectory)selection.mjs</NetWasmUISelectionModulePath>
     <NetWasmUITextSelectionModulePath>$(MSBuildThisFileDirectory)textselection.mjs</NetWasmUITextSelectionModulePath>
@@ -44,6 +45,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUITargetModulePath)" Module="nwui.target" />
     <!-- Whether Caps Lock is on (DomEvent.CapsLock). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUICapsLockModulePath)" Module="nwui.capslock" />
+    <!-- Whether an input method composes text (@onkeydown:keys). The build bundles it only into apps with such a list. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIKeysModulePath)" Module="nwui.keys" />
     <!-- Whether an element holds a pointer (Element.HasPointerCapture). The build bundles it only into apps that ask. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUICaptureModulePath)" Module="nwui.capture" />
     <!-- The selection of a text field (Element.GetSelectionRange). The build bundles it only into apps that read it. -->
