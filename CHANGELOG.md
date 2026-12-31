@@ -13,6 +13,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   does the same. A call that returns a handler is still a handler.
 - Templates: code to run on an event can use the event as `e`, without `e =>`: `@onkeydown="OnKey(e, post)"`.
   A loop variable or member of your own called `e` keeps its meaning. See "Code as a handler" in docs/templates.md.
+- Templates take more of C#: `@foreach (var (key, value) in pairs)`, an index through `?` or `!`
+  (`@items?[0].Name`, which used to print the rest as text), and the variables of a condition in its
+  block, `@if (Selected is { } item) { <b>@item.Name</b> }`. That block is built again when another
+  item matches. A `@prop` default can be `[1, 2]`, a lambda or `new() { … }`, with the type of the
+  prop: `new()` used to give an empty prop. `@item?.Name` no longer gives a nullability warning; it
+  shows nothing for null, as before. A template that uses none of these compiles to the same code.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`

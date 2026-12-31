@@ -15,7 +15,7 @@ internal sealed class TemplateParser
     };
 
     private static readonly Regex ForeachHeader = new(
-        @"^\s*(?<type>.+?)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>[\s\S]+?)\s*$",
+        @"^\s*(?<type>.+?)\s+(?<name>@?[\p{L}_][\p{L}\p{N}_]*)\s+in\s+(?<expr>[\s\S]+?)\s*$",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -1145,9 +1145,31 @@ internal sealed class TemplateParser
         }
     }
 
+    // 'var (key, value) in …' or '(string key, int value) in …'. A ')' followed by a name ends a tuple type instead.
+    private static readonly Regex ForeachParts = new(@"^\s*(?<parts>(var\s*)?\()", RegexOptions.CultureInvariant);
+
+    private static readonly Regex ForeachPartsIn = new(@"\G\s*in\b\s*(?<expr>[\s\S]+?)\s*$", RegexOptions.CultureInvariant);
+
     private TForeach ParseForeach(int at, TemplateFile? file)
     {
         var header = ParseParenthesized("@foreach");
+        if (ForeachParts.Match(header.Code) is { Success: true } open
+            && CSharpScanner.SkipBalanced(header.Code, open.Length - 1) is var close and > 0
+            && ForeachPartsIn.Match(header.Code, close) is { Success: true } rest)
+        {
+            var start = open.Groups["parts"].Index;
+            var parts = new TForeach
+            {
+                Start = at,
+                Variable = "__nwItem",
+                Parts = new Directive(header.Code.Substring(start, close - start), header.Start + start),
+                Collection = new Directive(rest.Groups["expr"].Value, header.Start + rest.Groups["expr"].Index),
+                AnimateExit = ParseAnimateExit(),
+            };
+            ParseBlock(parts.Body, "@foreach");
+            return parts;
+        }
+
         var m = ForeachHeader.Match(header.Code);
         if (!m.Success)
         {
@@ -1156,6 +1178,24 @@ internal sealed class TemplateParser
 
         var type = m.Groups["type"].Value.Trim();
         var expr = m.Groups["expr"];
+        if (type.EndsWith("?", System.StringComparison.Ordinal))
+        {
+            // 'Item? item' over a list of Item is fine in C#. A lambda parameter of that type isn't, for a list of Item, so
+            // it is declared from the item.
+            var from = m.Groups["type"].Index;
+            var name = m.Groups["name"];
+            var nullable = new TForeach
+            {
+                Start = at,
+                Variable = "__nwItem",
+                Parts = new Directive(header.Code.Substring(from, name.Index + name.Length - from), header.Start + from),
+                Collection = new Directive(expr.Value, header.Start + expr.Index),
+                AnimateExit = ParseAnimateExit(),
+            };
+            ParseBlock(nullable.Body, "@foreach");
+            return nullable;
+        }
+
         var node = new TForeach
         {
             Start = at,

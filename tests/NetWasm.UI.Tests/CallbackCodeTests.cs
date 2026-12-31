@@ -111,10 +111,14 @@ public class CallbackCodeTests : RendererTest
     // An 'e' of the template's own is still what it means.
     [InlineData("@foreach (var e in new[] { 1, 2 }) { <p @onclick=\"Add(e)\" @key=\"e\">x</p> }")]
     [InlineData("@foreach (var e in new[] { 1, 2 }) { <Item OnSelect=\"@Add(e)\" @key=\"e\" /> }")]
+    [InlineData("@foreach (var (e, n) in new[] { (1, 2) }) { <p @onclick=\"Add(e)\" @key=\"n\">x</p> }")]
+    [InlineData("@foreach ((int e, int n) in new[] { (1, 2) }) { <Item OnSelect=\"@Add(e)\" @key=\"n\" /> }")]
+    [InlineData("@foreach (string? e in new[] { \"a\" }) { <p @onclick=\"Text(e!)\">x</p> }")]
+    [InlineData("@if (Any is int e) { <p @onclick=\"Add(e)\">x</p> }")]
+    [InlineData("@if (Any is not int e) { <p>x</p> } else { <Item OnSelect=\"@Add(e)\" /> }")]
     [InlineData("@switch (Any) { case int e: <p @onclick=\"Add(e)\">x</p> }")]
-    // One that only a lambda or a condition declares is not in scope in the handler.
+    // One that only a lambda declares is not in scope in the handler.
     [InlineData("@if (Has(e => e == 1)) { <p @onclick=\"Text(e.Type)\">x</p> }")]
-    [InlineData("@if (Any is int e) { <p @onclick=\"Text(e.Type)\">x</p> }")]
     [InlineData("<ErrorBoundary><p>a</p><template slot=\"Fallback\" context=\"e\"><p @onclick=\"Text(e.Message)\">x</p></template></ErrorBoundary>")]
     public void The_event_is_e_unless_the_template_uses_the_name(string markup) => Assert.Empty(Errors(markup));
 
