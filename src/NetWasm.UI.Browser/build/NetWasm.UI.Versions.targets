@@ -10,9 +10,10 @@
        NetWasmUIVersionRecovery=false     leaves out nwui.recover.js, which reloads a page from the browser's cache whose
                                           version is no longer online.
        NetWasmUIPreviousPublish           the folder of the last publish: its version stays online beside the new one. A folder
-                                          that has no version yet is fine.
+                                          that has no version yet is fine; one that doesn't exist gives a warning. Relative
+                                          to the project's folder, so a full path is safest.
        NetWasmUIKeepVersionsDays          how long an older version stays, from when it was replaced (default 14; 0: none).
-       NetWasmUIKeepVersionsMax           how many older versions stay (default 3).
+       NetWasmUIKeepVersionsMax           how many older versions stay (default 10).
 
        To go back to a kept version in a published folder, without building:
          dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=<version or its name> -p:PublishDir=<the folder>

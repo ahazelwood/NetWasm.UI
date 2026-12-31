@@ -293,10 +293,18 @@ var app = builder.Build();
 var types = new FileExtensionContentTypeProvider();
 types.Mappings[".mjs"] = "text/javascript";
 types.Mappings[".wasm"] = "application/wasm";
+types.Mappings[".type-symbols"] = "application/octet-stream";
+var files = new StaticFileOptions
+{
+    ContentTypeProvider = types,
+    // See "Caching" below.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+        file.Context.Request.Path.StartsWithSegments("/v") ? "public, max-age=31536000, immutable" : "no-cache",
+};
 app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
-app.MapFallbackToFile("index.html");
+app.UseStaticFiles(files);
+app.MapFallbackToFile("index.html", files);
 app.Run();
 ```
 
@@ -415,8 +423,13 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
-- **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
-  that aren't there yet.
+- **Deploy in one step**, as most hosts do, or in this order: `v/` and the other files, then the pages, and
+  `nwui.version.txt` last. A page that comes first points at files that aren't there yet. A version
+  file that comes first makes an old page reload before there is a new one.
+- **Several servers, updated one after another:** a visitor can get the new page from one server and ask another, which
+  doesn't have the new version yet, for its files. The app then doesn't start. Put the new `v/<version>/` on every server
+  before any of them gets the new pages, have the load balancer keep each visitor on one server, or switch all servers at
+  once. Build once, and deploy that build to all of them.
 - **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
   fail to load, the script asks which version is online and reloads the page, once.
   `NetWasmUIVersionRecovery=false` leaves it out.
@@ -452,6 +465,47 @@ location / { try_files $uri /index.html; }
   "globalHeaders": { "Cache-Control": "no-cache" }
 }
 ```
+
+```xml
+<!-- IIS: web.config in the published folder. The rewrite rule needs the URL Rewrite module. -->
+<configuration>
+  <system.webServer>
+    <staticContent>
+      <remove fileExtension=".mjs" />
+      <mimeMap fileExtension=".mjs" mimeType="text/javascript" />
+      <remove fileExtension=".wasm" />
+      <mimeMap fileExtension=".wasm" mimeType="application/wasm" />
+      <remove fileExtension=".type-symbols" />
+      <mimeMap fileExtension=".type-symbols" mimeType="application/octet-stream" />
+      <clientCache cacheControlMode="DisableCache" />   <!-- sends no-cache -->
+    </staticContent>
+    <rewrite>
+      <rules>
+        <rule name="App pages">
+          <match url="^(?!v/)" />
+          <conditions><add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" /></conditions>
+          <action type="Rewrite" url="/index.html" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+  <location path="v">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
+</configuration>
+```
+
+```shell
+# Amazon S3, where each file gets its header when it is uploaded
+aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
+aws s3 sync out s3://BUCKET --exclude "v/*" --exclude nwui.version.txt --cache-control no-cache
+aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
+```
+
+With CloudFront, don't answer errors with `index.html`: that setting is for the whole site, so also for `v/`. Use a
+CloudFront function that sends addresses without a file extension to `/index.html`.
 
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.
@@ -512,14 +566,14 @@ A page that is open during a deployment may still need a lazy piece or a worker 
 publishing the folder of the last publish, and it keeps that version beside the new one:
 
 ```shell
-dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish=out/current
+dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish="$PWD/out/current"
 ```
 
 | Property | Default | |
 |---|---|---|
-| `NetWasmUIPreviousPublish` | | The folder of the last publish, relative to the project (for an ASP.NET Core server, its `client` folder). Not the folder you publish to. |
+| `NetWasmUIPreviousPublish` | | The folder of the last publish; for an ASP.NET Core server, the `client` folder in it. Use a full path: another one starts at the folder of the client's project, while `-o` starts where you run the command. If the folder doesn't exist, publishing warns. Not the folder you publish to. |
 | `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
-| `NetWasmUIKeepVersionsMax` | `3` | How many older versions stay. |
+| `NetWasmUIKeepVersionsMax` | `10` | How many older versions stay. If you deploy so often that this is less than a day, raise it. |
 
 Versions are removed when you publish, not by a timer. In CI, download the last deployment's files first, or keep them as
 a build artifact. New visits always get the current version; server operations must

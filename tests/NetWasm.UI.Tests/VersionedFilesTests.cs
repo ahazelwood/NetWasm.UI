@@ -271,8 +271,32 @@ public sealed class VersionedFilesTests : IDisposable
         Fails("not a whole number", "--dir", Full("site"), "--previous", Full("missing"), "--keep-days", "soon");
         Assert.Equal(Page, Read("site/index.html"));
 
-        Publish("site", "--previous", Full("missing"));
+        // Only a folder that isn't there is worth a warning: its path may be wrong.
+        Directory.CreateDirectory(Full("empty"));
+        var (code, output) = Versions(["--dir", Full("site"), "--previous", Full("empty")]);
+        Assert.True(code == 0, output);
+        Assert.DoesNotContain("warning", output);
         Assert.Single(Lines("site"));
+
+        App("first");
+        (code, output) = Versions(["--dir", Full("first"), "--previous", Full("missing")]);
+        Assert.True(code == 0, output);
+        Assert.Contains($"NetWasm.UI versions warning: the folder of the last publish, '{Full("missing")}', doesn't exist", output);
+        Assert.Single(Lines("first"));
+    }
+
+    [Fact]
+    public void Ten_older_versions_stay_by_default()
+    {
+        var versions = new List<string>();
+        for (var i = 0; i < 12; i++)
+        {
+            App("d" + i, wasm: "wasm " + i);
+            string[] previous = i == 0 ? [] : ["--previous", Full("d" + (i - 1)), "--today", "2026-03-01"];
+            versions.Add(Publish("d" + i, previous));
+        }
+
+        Assert.Equal(versions[1..11].AsEnumerable().Reverse().Select(v => v + " 2026-03-15"), Lines("d11")[1..]);
     }
 
     [Fact]
