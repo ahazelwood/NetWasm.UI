@@ -43,7 +43,8 @@ public static partial class ServiceExports
 
         if (HasExtension(path))
         {
-            var file = Resource(path.TrimStart('/'));
+            // The pages of an earlier version, kept for a rollback (NetWasmUIPreviousPublish), are not for visitors.
+            var file = path.EndsWith(".nwuipage", StringComparison.Ordinal) ? null : Resource(path.TrimStart('/'));
             if (file is null)
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -51,7 +52,7 @@ public static partial class ServiceExports
 
             var content = new StreamContent(file);
             content.Headers.ContentType = new MediaTypeHeaderValue(ContentType(path));
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            return Cached(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }, FileCaching(path));
         }
 
         var result = await ServerRenderer.RenderAsync(
@@ -62,7 +63,7 @@ public static partial class ServiceExports
                 // The same guarded IQuoteApi as over HTTP, called in the process: no request to itself.
                 Services = Functions.AddTo(new Services(), request),
             });
-        return Text(HttpStatusCode.OK, ServerRenderer.InjectIntoPage(Page(), result), "text/html");
+        return Cached(Text(HttpStatusCode.OK, ServerRenderer.InjectIntoPage(Page(), result), "text/html"), PageCaching);
     }
 
     private static string? page;
@@ -94,6 +95,42 @@ public static partial class ServiceExports
         : path.EndsWith(".css", StringComparison.Ordinal) ? "text/css"
         : path.EndsWith(".json", StringComparison.Ordinal) ? "application/json"
         : "application/octet-stream";
+
+    // A version's folder (NetWasmUIVersionedFiles in the client's project) is named by its contents, so browsers may keep its
+    // files. Everything else is asked for again.
+    private static string FileCaching(string path) =>
+        IsVersioned(path) ? "public, max-age=31536000, immutable"
+        : path == "/nwui.recover.js" ? "public, max-age=86400"   // it runs before the app, and an old copy of it works
+        : "no-cache";
+
+    // Pages, whatever their path: they say which version to load, and a render can hold a user's data, which a shared cache
+    // must never store.
+    private const string PageCaching = "private, no-cache";
+
+    private static HttpResponseMessage Cached(HttpResponseMessage response, string caching)
+    {
+        response.Headers.TryAddWithoutValidation("Cache-Control", caching);
+        return response;
+    }
+
+    // /v/<16 characters of 0-9 and a-f>/…
+    private static bool IsVersioned(string path)
+    {
+        if (path.Length <= 20 || !path.StartsWith("/v/", StringComparison.Ordinal) || path[19] != '/')
+        {
+            return false;
+        }
+
+        for (var i = 3; i < 19; i++)
+        {
+            if (path[i] is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static HttpResponseMessage Text(HttpStatusCode status, string text, string mediaType)
     {

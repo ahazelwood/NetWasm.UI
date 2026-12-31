@@ -540,6 +540,26 @@ public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app)
     }
 
     [Fact]
+    public async Task Browsers_keep_the_files_of_a_version_and_ask_again_for_pages()
+    {
+        using var http = new HttpClient();
+        using var page = await http.GetAsync(App.BaseUrl + "/");
+        Assert.True(page.Headers.CacheControl is { Private: true, NoCache: true });
+        // A page too, although its address looks like that of a version's file: it must not reach a shared cache.
+        using var disguised = await http.GetAsync(App.BaseUrl + "/v/0123456789abcdef/account");
+        Assert.Equal("text/html", disguised.Content.Headers.ContentType!.MediaType);
+        Assert.True(disguised.Headers.CacheControl is { Private: true, NoCache: true, Public: false, MaxAge: null });
+
+        var script = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(), "/v/[0-9a-f]{16}/app\\.mjs").Value;
+        using var file = await http.GetAsync(App.BaseUrl + script);
+        Assert.Contains("immutable", file.Headers.CacheControl!.ToString());
+        using var root = await http.GetAsync(App.BaseUrl + "/app.mjs");
+        Assert.Equal("no-cache", root.Headers.CacheControl!.ToString());
+        using var recover = await http.GetAsync(App.BaseUrl + "/nwui.recover.js");
+        Assert.Equal("public, max-age=86400", recover.Headers.CacheControl!.ToString());
+    }
+
+    [Fact]
     public async Task Server_function_routes_answer_other_methods_with_405()
     {
         using var http = new HttpClient();

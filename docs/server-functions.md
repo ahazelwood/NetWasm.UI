@@ -148,6 +148,27 @@ arguments and result. The client and the server compare it on every call, so a p
 open after a deployment gets `ContractMismatch` instead of misreading data. IDs that end in a version
 keep working.
 
+### Keep an operation for open pages
+
+A page that is open during a deployment, or an [older version you keep online](deployment.md#keep-older-versions-online),
+goes on calling the operations it was built with. To change one without breaking those pages, leave it as it is and add
+a new one with an ID of its own. Remove the old one once the older version has ended:
+
+```csharp
+[Query("weather.forecast")]            // pages from before
+Task<Forecast[]> GetForecastAsync();
+
+[Query("weather.forecast-by-city")]    // new pages
+Task<CityForecast[]> GetForecastByCityAsync(string city);
+```
+
+Where you don't keep one, the page can offer the new version:
+`catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch) { await AppVersion.CheckAsync(); }`
+sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one. To do it in one place for
+all calls, use [a client filter](#send-the-apps-version-with-each-call).
+
+### Paths
+
 `Path` is the route, relative to the app's base path. Without it, the route is `/api/fn/{id}`. A
 `{name}` segment takes the argument of that name, which must be an `int`, `long`, `bool` or `Guid`.
 Two operations can share a path when their methods differ, such as `GET` and `DELETE /api/notes/{id}`.
@@ -861,6 +882,34 @@ public sealed class AuthHeaderFilter(Func<string> token) : IServerClientFilter
 ```csharp
 builder.Services.AddServerClient<INotesApi>(o => o.AddFilter(new AuthHeaderFilter(() => tokens.Current)));
 ```
+
+### Send the app's version with each call
+
+This one tells the server which [version of the app](deployment.md#name-your-versions) calls, for its log, and looks for a new
+version when an operation has changed:
+
+```csharp
+public sealed class VersionFilter : IServerClientFilter
+{
+    public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
+    {
+        context.SetHeader("X-App-Version", AppVersion.Name ?? "development");
+        try
+        {
+            await next(context);
+        }
+        catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch)
+        {
+            await AppVersion.CheckAsync();      // sets UpdateAvailable, for a notice
+            throw;
+        }
+    }
+}
+```
+
+The browser sends the header, so don't decide with it what a caller may do. An API on another origin must allow it (CORS).
+
+### What a filter can do
 
 What a filter sees and can do, through `ServerRequestContext`:
 

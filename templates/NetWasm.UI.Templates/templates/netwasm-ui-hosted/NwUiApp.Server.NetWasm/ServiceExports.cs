@@ -85,8 +85,9 @@ public static partial class ServiceExports
 
         if (HasExtension(path))
         {
-            var file = Resource(path.TrimStart('/'));
-            return file is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : File(file, ContentType(path));
+            // The pages of an earlier version, kept for a rollback (NetWasmUIPreviousPublish), are not for visitors.
+            var file = path.EndsWith(".nwuipage", StringComparison.Ordinal) ? null : Resource(path.TrimStart('/'));
+            return file is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : Cached(File(file, ContentType(path)), FileCaching(path));
         }
 
 #if (ssr)
@@ -102,12 +103,12 @@ public static partial class ServiceExports
                 Services = new Services().Add<IWeatherApi>(new WeatherStore()),
 #endif
             });
-        return Text(ServerRenderer.InjectIntoPage(Page(), result), "text/html");
+        return Cached(Text(ServerRenderer.InjectIntoPage(Page(), result), "text/html"), PageCaching);
 #else
         // A prerendered page for the route (/counter → counter.html), else the shell that renders in the browser.
         var page = path == "/" ? Resource("index.html")
             : Resource(path.Trim('/') + ".html") ?? Resource("shell.html") ?? Resource("index.html");
-        return page is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : File(page, "text/html");
+        return page is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : Cached(File(page, "text/html"), PageCaching);
 #endif
     }
 
@@ -154,6 +155,42 @@ public static partial class ServiceExports
         : path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml"
         : path.EndsWith(".json", StringComparison.Ordinal) ? "application/json"
         : "application/octet-stream";
+
+    // A version's folder (NetWasmUIVersionedFiles in the client's project) is named by its contents, so browsers may keep its
+    // files. Everything else is asked for again.
+    private static string FileCaching(string path) =>
+        IsVersioned(path) ? "public, max-age=31536000, immutable"
+        : path == "/nwui.recover.js" ? "public, max-age=86400"   // it runs before the app, and an old copy of it works
+        : "no-cache";
+
+    // Pages, whatever their path: they say which version to load, and a render can hold a user's data, which a shared cache
+    // must never store.
+    private const string PageCaching = "private, no-cache";
+
+    private static HttpResponseMessage Cached(HttpResponseMessage response, string caching)
+    {
+        response.Headers.TryAddWithoutValidation("Cache-Control", caching);
+        return response;
+    }
+
+    // /v/<16 characters of 0-9 and a-f>/…
+    private static bool IsVersioned(string path)
+    {
+        if (path.Length <= 20 || !path.StartsWith("/v/", StringComparison.Ordinal) || path[19] != '/')
+        {
+            return false;
+        }
+
+        for (var i = 3; i < 19; i++)
+        {
+            if (path[i] is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static HttpResponseMessage File(Stream file, string mediaType)
     {

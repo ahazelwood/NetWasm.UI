@@ -17,7 +17,8 @@ see production sizes.
 
 ## What to deploy
 
-Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder.
+Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder, or, with
+[versioned files](#versioned-files), `v/`, `nwui.version.txt` and `nwui.recover.js`.
 The `*.dll` and `*.pdb` files in the publish root are build artifacts and are never downloaded.
 `deployment.json` lists every artifact the runtime may load, with its SHA-256.
 
@@ -81,6 +82,10 @@ request started in parentheses:
 | Local server | 137 ms (Wasm at 60 ms) | 88 ms (Wasm at 10 ms) |
 | Broadband: 40 ms RTT, 20 Mbit/s | 703 ms (Wasm at 550 ms) | **315 ms** (Wasm at 61 ms) |
 | 4G: 80 ms RTT, 9 Mbit/s, CPU ×2 | 1,187 ms (Wasm at 903 ms) | **558 ms** (Wasm at 108 ms) |
+
+Safari doesn't use the files preloaded with `as="fetch"`, among them the Wasm, and may download them twice
+([a WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=236009)). It then also warns that they weren't used. The app works
+all the same. If most of your visitors use Safari, measure with `NetWasmUIPreload` set to `false`.
 
 The higher the latency, the bigger the gain, because each import level costs one round-trip. Once
 the waterfall is gone, the download size is the limit, so serve Brotli (see [Hosting](#hosting)).
@@ -292,10 +297,21 @@ var app = builder.Build();
 var types = new FileExtensionContentTypeProvider();
 types.Mappings[".mjs"] = "text/javascript";
 types.Mappings[".wasm"] = "application/wasm";
+types.Mappings[".type-symbols"] = "application/octet-stream";
+var files = new StaticFileOptions
+{
+    ContentTypeProvider = types,
+    // See "Caching" below.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+        file.Context.Response.StatusCode >= 400 ? "no-cache"
+        : file.Context.Request.Path.StartsWithSegments("/v") ? "public, max-age=31536000, immutable"
+        : file.Context.Request.Path == "/nwui.recover.js" ? "public, max-age=86400"
+        : "no-cache",
+};
 app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
-app.MapFallbackToFile("index.html");
+app.UseStaticFiles(files);
+app.MapFallbackToFile("index.html", files);
 app.Run();
 ```
 
@@ -376,16 +392,300 @@ Apps (see [`site/README.md`](../site/README.md)).
 
 ## Caching
 
-Serve the app's files with `Cache-Control: no-cache` and ETags. Browsers then revalidate (cheap
-304s) and download only what changed. The hashed `netwasm.runtime.*.mjs` chunks can be served with
-`Cache-Control: public, max-age=31536000, immutable`.
+Publish with [versioned files](#versioned-files), and send these headers:
 
-Don't give the other files a long `max-age`. NetWasm's runtime chunks have hashed names
-(`netwasm.runtime.<hash>.mjs`), but the app's own files have **stable names**
-(`browser/App.wasm`, `browser/App.mjs`), so a long `Cache-Control: max-age` would keep old code
-after a deploy. Fingerprinted output is not supported yet. `browser/deployment.json` contains a
-`buildFingerprint`; a planned opt-in publish step will move `browser/` to `v/<fingerprint>/` so
-hosts can use `Cache-Control: immutable`.
+| Path | `Cache-Control` |
+|---|---|
+| `/v/…` | `public, max-age=31536000, immutable` |
+| `/nwui.recover.js` | `public, max-age=86400`: it runs before the app, and an old copy works |
+| Everything else, above all the pages and `nwui.version.txt` | `no-cache` (with an ETag or `Last-Modified` for cheap 304s) |
+
+Without versioned files, send `no-cache` for everything. The app's own files then have **stable names**
+(`browser/App.wasm`, `browser/App.mjs`), so a long `max-age` keeps old code after a deployment.
+
+### Versioned files
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
+</PropertyGroup>
+```
+
+`dotnet publish` then moves `browser/` into `v/<version>/`, puts a copy of the other files the pages load
+there, and points the pages at that folder. The version is a hash of those files, so a new version has new
+URLs. After a deployment, a visit or a normal reload gets the whole new app; nobody has to clear a
+cache. The same files give the same version.
+
+```text
+index.html               loads v/3f0c…/app.mjs
+app.mjs, app.css, …      where they were, for pages of your own that use them
+nwui.version.txt         the version that is online
+nwui.recover.js          see below
+v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
+```
+
+- **Which files.** The scripts, stylesheets and icons in the pages' tags, and what those import (`import`,
+  `new URL("…", import.meta.url)`, `url(…)`, `@import`). They get a second address below `v/`, also those of a page
+  your host protects by its path: keep secrets out of them. Every other file has only its own address.
+  All of `browser/` moves, so a rule your host has for `/browser/*` must name `/v/*/browser/*` instead.
+- **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
+  such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
+- **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
+  were, and removes `v/`, `nwui.version.txt` and `nwui.recover.js`.
+- **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
+- **Deploy in one step**, as most hosts do, or in this order: `v/` and the other files, then the pages, and
+  `nwui.version.txt` last. A page that comes first points at files that aren't there yet. A version
+  file that comes first makes an old page reload before there is a new one.
+- **Several servers, updated one after another:** a visitor can get the new page from one server and ask another, which
+  doesn't have the new version yet, for its files. The app then doesn't start. Put the new `v/<version>/` on every server
+  before any of them gets the new pages, have the load balancer keep each visitor on one server, or switch all servers at
+  once. Build once, and deploy that build to all of them.
+- **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
+  fail to load, the script asks which version is online and reloads the page, once.
+  `NetWasmUIVersionRecovery=false` leaves it out.
+- **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
+  that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
+- **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
+  the old version.
+
+`MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
+
+```nginx
+# nginx
+map $uri $nwui_cache {   # beside the server block
+  default "no-cache";
+  "~^/v/[0-9a-f]{16}/" "public, max-age=31536000, immutable";
+  "/nwui.recover.js" "public, max-age=86400";
+}
+# In the server block, beside your security headers: a location with an add_header of its own loses all of those.
+add_header Cache-Control $nwui_cache;
+location /v/ { try_files $uri =404; }
+location / { try_files $uri /index.html; }
+```
+
+```text
+# Cloudflare Pages: a file named _headers
+/*
+  Cache-Control: no-cache
+/v/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+```
+
+Cloudflare Pages sends `index.html` for a missing file. Add a file `v/404.html` to the site, with any text, and it sends that
+one with status 404 for what is missing below `v/`.
+
+```text
+# Netlify: a file named _headers. Other files get "max-age=0, must-revalidate" by themselves.
+/v/*
+  Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  Cache-Control: public, max-age=86400
+```
+
+If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on a line before it.
+
+```json
+// Azure Static Web Apps: staticwebapp.config.json
+{
+  "routes": [
+    { "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/nwui.recover.js", "headers": { "Cache-Control": "public, max-age=86400" } }
+  ],
+  "navigationFallback": { "rewrite": "/index.html", "exclude": ["/v/*"] },
+  "globalHeaders": { "Cache-Control": "no-cache" }
+}
+```
+
+```xml
+<!-- IIS: web.config in the published folder. The rewrite rule needs the URL Rewrite module. -->
+<configuration>
+  <system.webServer>
+    <staticContent>
+      <remove fileExtension=".mjs" />
+      <mimeMap fileExtension=".mjs" mimeType="text/javascript" />
+      <remove fileExtension=".wasm" />
+      <mimeMap fileExtension=".wasm" mimeType="application/wasm" />
+      <remove fileExtension=".type-symbols" />
+      <mimeMap fileExtension=".type-symbols" mimeType="application/octet-stream" />
+      <clientCache cacheControlMode="DisableCache" />   <!-- sends no-cache -->
+    </staticContent>
+    <rewrite>
+      <rules>
+        <rule name="App pages">
+          <match url="^(?!v/)" />
+          <conditions><add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" /></conditions>
+          <action type="Rewrite" url="index.html" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+  <location path="v">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
+  <location path="nwui.recover.js">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="1.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
+</configuration>
+```
+
+```shell
+# Amazon S3, where each file gets its header when it is uploaded
+aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
+# cp and not sync, which skips a page of the same size that isn't newer than the one online.
+aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --exclude nwui.recover.js --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include nwui.recover.js --cache-control "public, max-age=86400"
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include "*.html" --exclude "v/*" --cache-control no-cache
+aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
+```
+
+With CloudFront, don't answer errors with `index.html`: that setting is for the whole site, so also for `v/`. Use a
+CloudFront function that sends addresses without a file extension to `/index.html`.
+
+A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
+minutes and that can't be changed: a new version shows up after at most that time.
+
+### Tell the user about a new version
+
+A page that stays open keeps running its version. `AppVersion` tells it that another one is online:
+
+```csharp
+AppVersion.Watch();     // when the page is seen again; Watch(TimeSpan.FromMinutes(10)) also asks meanwhile
+return Div(
+    When(() => AppVersion.UpdateAvailable.Value, () =>
+        P("A new version is online. ", Button("Reload", OnClick(AppVersion.Reload)))),
+    …);
+```
+
+- `UpdateRequired` is true when the running version is no longer online, so a page or worker that isn't loaded
+  yet may fail.
+- `ReloadOr(error.Reset)` asks now, for example [when a piece fails to load](code-splitting.md#after-a-new-deployment): it
+  reloads the page if another version is online, and else calls what you pass.
+- `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
+  server function answers [`ContractMismatch`](server-functions.md#keep-an-operation-for-open-pages).
+- Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
+- **To reload when the user goes to another page**, put this in the root component, beside `Watch()`. The new version then
+  opens the new page. What the app keeps only in memory is lost.
+
+  ```csharp
+  var page = new Computed<string>(() => Router.Current!.PathName);     // doesn't change with the query
+  new Effect(() =>
+  {
+      _ = page.Value;
+      AppVersion.TryAutoReload();      // only if a check found another version
+  });
+  ```
+- A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
+  the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
+
+In tests, `TestRenderer.DeployNewVersion()` puts another version online.
+
+### Name your versions
+
+`AppVersion.Name` is the running version's name, to show to people:
+
+```razor
+<footer>Version @(AppVersion.Name ?? "development")</footer>
+```
+
+Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`. To choose the name:
+
+```xml
+<NetWasmUIVersionName>2.4.*</NetWasmUIVersionName>
+```
+
+- **A fixed name** has up to 64 letters, digits and `.`, `_`, `+` or `-`: `2.4.1`, a date or a commit. It can come from the
+  build: `dotnet publish -c Release -p:NetWasmUIVersionName="$TAG"`. Only for tags of people
+  you trust: a `;` in one sets other build properties.
+- **`2.4.*` is filled in** as in a .NET `AssemblyVersion`: `2.4.9860.21600` has the days since 1 January 2000 and half the
+  seconds since midnight, in UTC. `2.4.1.*` fills in only the last number, which starts again each day. Numbers go up, but
+  not by one, and publishing the same source again changes the pages.
+- **The folder keeps its own name**, so a name used twice can't bring old files back. Publishing the same files with
+  another name changes only the pages. `AppVersion.Current` is the folder's name.
+- **Everyone can read the names** in `nwui.version.txt`, also those of the kept versions: no customer or branch names.
+- **For error reports**, send the name along: `App.OnError = ex => Report(AppVersion.Name ?? "development", ex);`. For a
+  server's log, [send it with each call](server-functions.md#send-the-apps-version-with-each-call).
+
+`Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
+server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
+
+### Keep older versions online
+
+A page that is open during a deployment may still need a lazy piece or a worker of its version. Give
+publishing the folder of the last publish, and it keeps that version beside the new one:
+
+```shell
+dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish="$PWD/out/current"
+```
+
+| Property | Default | |
+|---|---|---|
+| `NetWasmUIPreviousPublish` | | The folder of the last publish; for an ASP.NET Core server, the `client` folder in it. Use a full path: another one starts at the folder of the client's project, while `-o` starts where you run the command. If the folder doesn't exist, publishing warns. Not the folder you publish to. |
+| `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
+| `NetWasmUIKeepVersionsMax` | `10` | How many older versions stay. If you deploy so often that this is less than a day, raise it. |
+
+In CI, keep each publish as an artifact and download the last one first. In a GitHub Actions workflow `deploy.yml` that runs
+on a push to `main`:
+
+```yaml
+permissions: { contents: read, actions: read }
+concurrency: deploy      # one at a time, so each finds the publish before it
+steps:
+  - uses: actions/checkout@v4
+  - name: Get the last publish (there may be none)
+    env: { GH_TOKEN: "${{ github.token }}" }
+    # --event push: a pull request's branch can be called main too, and its files must not go online.
+    run: |
+      mkdir -p last      # for an ASP.NET Core server last/client: publishing warns about a folder that isn't there
+      id=$(gh run list --workflow deploy.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+      if [ -n "$id" ]; then gh run download "$id" --name site --dir "$PWD/last" || echo "::warning::The last publish is gone, so no older version stays."; fi
+  - run: dotnet publish MyApp -c Release -o "$PWD/site" -p:NetWasmUIPreviousPublish="$PWD/last"
+  - uses: actions/upload-artifact@v4
+    with: { name: site, path: site, retention-days: 30 }
+  # Then deploy the folder site.
+```
+
+For an ASP.NET Core server, give it `$PWD/last/client`. Whoever can read the repository can download the artifact, so it must not
+have secrets. It may not be what is online: after a rollback, or a security fix you deployed another way, publish the next one with
+`NetWasmUIKeepVersionsDays=0`, or the withdrawn version comes back as an older one.
+
+The templates' NetWasm server has the client inside it: after each publish, copy the client from the server project's
+`obj/nwui-client/Release`, which every build empties, and give the next publish that copy.
+
+Versions are removed when you publish, not by a timer. New visits always get the current version; server operations must
+[stay too](server-functions.md#keep-an-operation-for-open-pages) if an older page calls them.
+
+If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDays=0`, so the new folder doesn't
+have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
+CDN's cache: it may keep that folder for a year. Publish a server to a new or empty folder: `-o` to one you used before leaves
+the old `client/v/<version>/` there.
+
+### Go back to an earlier version
+
+A kept version can be put back without building it again:
+
+```shell
+dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=2.4.0 -p:PublishDir=out/new/
+```
+
+`nwui.version.txt` lists the versions and their names; either works here. This restores that version's pages, removes the current version and changes nothing
+if the version isn't there. Then deploy the folder, and publish the next version to another one. Pages that run the withdrawn version see `UpdateRequired`, as for a
+new version. Files that aren't versioned and the server stay as they are: roll those back yourself.
+
+The pages for this are in `v/<version>/nwui.pages/`. `MapNetWasmUI` and the templates' NetWasm server never send them. If another host protects some
+pages by their path, have it refuse `/v/*/nwui.pages/*` as well.
+
+**Data in the browser stays too.** The earlier version reads what the later one wrote to `localStorage` or IndexedDB, also when
+two tabs run two versions. So only add fields, ignore those you don't know, or use a new key when the format changes.
+
+### Compiling
 
 Browsers recompile the Wasm on every visit. The NetWasm runtime verifies each artifact's SHA-256
 before it calls `WebAssembly.compile`, so the browser's compiled-code cache (which needs

@@ -8,6 +8,8 @@
     <!-- Code splitting: each Lazy, LazyPage and <Lazy> piece goes into LazyRouting.<piece>.lazy.wasm, fetched when it's
          first shown. Publish with -p:NetWasmCodeSplitting=false to compare with one module. -->
     <NetWasmCodeSplitting Condition="'$(NetWasmCodeSplitting)' == ''">true</NetWasmCodeSplitting>
+    <!-- Each version's files in a folder of their own, so the app can tell that another version is online (AppVersion). -->
+    <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
@@ -22,8 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
-    <!-- The sample's own [JSImport] module: a full reload for a piece that fails its integrity check. -->
-    <NetWasmJavaScriptModule Include="page.mjs" Module="lazyrouting.page" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\version.mjs" Module="nwui.version" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />

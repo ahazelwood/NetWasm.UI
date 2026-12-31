@@ -14,6 +14,7 @@ namespace NetWasm.UI.Tests;
 public sealed class PrecompressedFilesTests : IAsyncLifetime
 {
     private static readonly string Script = string.Concat(Enumerable.Repeat("export const value = 'text';\n", 200));
+    private const string Versioned = "/v/0123456789abcdef/";
     private readonly string folder = Directory.CreateTempSubdirectory("nwui-precompressed-").FullName;
     private WebApplication app = null!;
     private HttpClient client = null!;
@@ -26,6 +27,14 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(folder, "plain.mjs"), Script);
         File.WriteAllText(Path.Combine(folder, "browser", "app.mjs"), Script);
         Compress("browser/app.mjs.br", Script);
+        Directory.CreateDirectory(Path.Combine(folder, Versioned[1..], "nwui.pages"));
+        File.WriteAllText(Path.Combine(folder, Versioned[1..], "app.mjs"), Script);
+        Compress(Versioned[1..] + "app.mjs.br", Script);
+        File.WriteAllText(Path.Combine(folder, Versioned[1..], "nwui.pages", "index.html.nwuipage"), "a page");
+        File.WriteAllText(Path.Combine(folder, "nwui.recover.js"), Script);
+        Compress("nwui.recover.js.br", Script);
+        File.WriteAllText(Path.Combine(folder, "browser", "nwui.recover.js"), Script);
+        File.WriteAllText(Path.Combine(folder, "nwui.version.txt"), "0123456789abcdef");
         Compress("stray.txt.br", "no file of this name without .br");
         File.WriteAllText(Path.Combine(folder, "changed.mjs"), Script);
         Compress("changed.mjs.br", Script.Replace("text", "old!", StringComparison.Ordinal));
@@ -119,6 +128,58 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
 
         using var again = await Get("/browser/app.mjs", "br", r => r.Headers.IfNoneMatch.Add(compressed.Headers.ETag!));
         Assert.Equal(HttpStatusCode.NotModified, again.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("br")]
+    [InlineData(null)]
+    public async Task A_versioned_file_is_kept_by_the_browser_and_a_missing_one_is_not(string? accept)
+    {
+        using var file = await Get(Versioned + "app.mjs", accept);
+        Assert.True(file.Headers.CacheControl!.Public);
+        Assert.Equal(TimeSpan.FromDays(365), file.Headers.CacheControl.MaxAge);
+        Assert.Contains(file.Headers.CacheControl.Extensions, e => e.Name == "immutable");
+
+        using var missing = await Get("/v/fedcba9876543210/app.mjs", accept);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.False(missing.Headers.Contains("Cache-Control"));
+
+        using var page = await Get("/", accept);
+        Assert.True(page.Headers.CacheControl!.NoCache);
+    }
+
+    [Theory]
+    [InlineData("br")]
+    [InlineData(null)]
+    public async Task The_script_that_recovers_an_old_page_is_kept_for_a_day_and_no_other_file_beside_it(string? accept)
+    {
+        using var script = await Get("/nwui.recover.js", accept);
+        Assert.Equal("public, max-age=86400", script.Headers.CacheControl!.ToString());
+
+        foreach (var path in new[] { "/", "/index.html", "/plain.mjs", "/nwui.version.txt", "/browser/nwui.recover.js" })
+        {
+            using var other = await Get(path, accept);
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+            Assert.True(other.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null }, path);
+        }
+    }
+
+    [Theory]
+    [InlineData(Versioned + "app.mjs", "Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    [InlineData(Versioned + "app.mjs", "If-Match", "\"other\"", HttpStatusCode.PreconditionFailed)]
+    [InlineData("/nwui.recover.js", "Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    public async Task An_error_about_a_file_browsers_keep_is_not_kept(string path, string header, string value, HttpStatusCode status)
+    {
+        using var response = await Get(path, null, r => r.Headers.TryAddWithoutValidation(header, value));
+        Assert.Equal(status, response.StatusCode);
+        Assert.True(response.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null });
+    }
+
+    [Fact]
+    public async Task The_pages_kept_for_a_rollback_have_no_address()
+    {
+        using var response = await Get(Versioned + "nwui.pages/index.html.nwuipage", null);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     private void Compress(string path, string text)

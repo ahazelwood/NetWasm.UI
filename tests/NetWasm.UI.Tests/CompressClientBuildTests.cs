@@ -22,10 +22,17 @@ public sealed class CompressClientBuildTests : IDisposable
                   <Out Include="index.html;app.mjs;logo.png;browser/Client.wasm;browser/Client.wasm.type-symbols" />
                   <Out Include="vendor.mjs;vendor.mjs.br" Condition="'$(WithItsOwn)' == 'true'" />
                 </ItemGroup>
+                <Copy SourceFiles="$(MSBuildProjectDirectory)/start.mjs" DestinationFolder="$(PublishDir)" />
+                <!-- As versioned files do: the script names the version, and the folder has it. -->
+                <WriteLinesToFile Condition="'$(Versioned)' == 'true'" File="$(PublishDir)start.mjs" Lines="import './v/0123456789abcdef/app.mjs'" Overwrite="true" />
+                <WriteLinesToFile Condition="'$(Versioned)' == 'true'" File="$(PublishDir)nwui.version.txt" Lines="0123456789abcdef" Overwrite="true" />
+                <WriteLinesToFile Condition="'$(Versioned)' == 'true'" File="$(PublishDir)v/0123456789abcdef/app.mjs" Lines="0123456789abcdef" Overwrite="true" />
                 <WriteLinesToFile File="$(PublishDir)%(Out.Identity)" Lines="{Script.Replace(";", "%3B", StringComparison.Ordinal)}" Overwrite="true" />
               </Target>
             </Project>
             """);
+        Write("Client/start.mjs", "import './app.mjs';" + Script);
+        File.SetLastWriteTimeUtc(Full("Client/start.mjs"), DateTime.UtcNow.AddDays(-1));
         Write("Server/Program.cs", "System.Console.WriteLine();");
         Write("Server/Server.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -44,7 +51,7 @@ public sealed class CompressClientBuildTests : IDisposable
     {
         Publish();
 
-        Assert.Equal(["app.mjs.br", "browser/Client.wasm.br", "browser/Client.wasm.type-symbols.br"], Compressed("out/client"));
+        Assert.Equal(["app.mjs.br", "browser/Client.wasm.br", "browser/Client.wasm.type-symbols.br", "start.mjs.br"], Compressed("out/client"));
         Assert.Empty(Compressed("Server/bin/Release/net10.0/client"));
         using var brotli = new BrotliStream(File.OpenRead(Full("out/client/browser/Client.wasm.br")), CompressionMode.Decompress);
         Assert.Equal(File.ReadAllText(Full("out/client/browser/Client.wasm")), new StreamReader(brotli).ReadToEnd());
@@ -67,6 +74,21 @@ public sealed class CompressClientBuildTests : IDisposable
 
         Assert.True(File.Exists(Full("out/client/browser/Client.wasm")));
         Assert.Empty(Compressed("out/client"));
+    }
+
+    [Fact]
+    public void Versioned_files_turned_off_again_leave_no_script_of_the_version_in_the_same_folder()
+    {
+        Publish("-p:Versioned=true");
+        Assert.Contains("v/0123456789abcdef", File.ReadAllText(Full("out/client/start.mjs")));
+
+        // The source is older than the script that was published.
+        Publish();
+        Assert.Equal(File.ReadAllText(Full("Client/start.mjs")), File.ReadAllText(Full("out/client/start.mjs")));
+        using var brotli = new BrotliStream(File.OpenRead(Full("out/client/start.mjs.br")), CompressionMode.Decompress);
+        Assert.Equal(File.ReadAllText(Full("Client/start.mjs")), new StreamReader(brotli).ReadToEnd());
+        Assert.False(Directory.Exists(Full("out/client/v/0123456789abcdef")) && Directory.GetFiles(Full("out/client/v/0123456789abcdef")).Length > 0);
+        Assert.False(File.Exists(Full("out/client/nwui.version.txt")));
     }
 
     private string[] Compressed(string folder) =>

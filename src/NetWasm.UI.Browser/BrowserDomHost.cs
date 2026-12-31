@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
+using System.Threading.Tasks;
 using NetWasm.UI.Dom;
 
 namespace NetWasm.UI.Browser;
@@ -10,7 +11,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -196,6 +197,45 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern int OffsetMinutesJs(double unixMilliseconds);
 
     int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) => OffsetMinutesJs(unixMilliseconds);
+
+    // Which version of the app is online (version.mjs). Only AppVersion reaches these calls, so the build bundles the module
+    // into apps that use it only (see IVersionHost).
+    private const string VersionModule = "nwui.version";
+
+    [JSImport("currentVersion", VersionModule)]
+    private static extern string CurrentVersionJs();
+
+    [JSImport("versionName", VersionModule)]
+    private static extern string VersionNameJs();
+
+    [JSImport("checkVersion", VersionModule)]
+    private static extern Task<bool> CheckVersionJs();
+
+    [JSImport("askVersion", VersionModule)]
+    private static extern void AskVersionJs();
+
+    [JSImport("watchVersion", VersionModule)]
+    private static extern JSSubscription WatchVersionJs(int milliseconds, Action<int> report);
+
+    [JSImport("reloadPage", VersionModule)]
+    private static extern void ReloadPageJs();
+
+    [JSImport("reloadPageOnce", VersionModule)]
+    private static extern bool ReloadPageOnceJs();
+
+    string IVersionHost.CurrentVersion() => CurrentVersionJs();
+
+    string IVersionHost.VersionName() => VersionNameJs();
+
+    Task<bool> IVersionHost.CheckVersionAsync() => CheckVersionJs();
+
+    void IVersionHost.AskVersion() => AskVersionJs();
+
+    Action IVersionHost.WatchVersion(int milliseconds, Action<int> report) => WatchVersionJs(milliseconds, report).Dispose;
+
+    void IVersionHost.ReloadPage() => ReloadPageJs();
+
+    bool IVersionHost.ReloadPageOnce() => ReloadPageOnceJs();
 
     // Resets of a control's form (formreset.mjs). Only Html.OnFormReset reaches this call, so the build bundles the module
     // into apps that use it only (see IFormResetHost).

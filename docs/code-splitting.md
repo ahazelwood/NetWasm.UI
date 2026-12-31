@@ -93,24 +93,17 @@ Main(ErrorBoundary(
 
 ### After a new deployment
 
-Pieces are not fingerprinted: a new deployment serves new bytes at the same name. A page still running the old main
-module checks a piece against its own manifest, so the new piece fails with
-"lazily loaded piece '…' failed its integrity check". Loading it again gets the same bytes and fails the same way, so
-`Reset` can't help: only a full page reload, which gets the new main module, can. `samples/LazyRouting` reloads the page
-when the message says so, and calls `Reset` otherwise:
+A page that is still open runs the old main module, which checks a piece against its own manifest. If the piece is gone or
+has other bytes ("lazily loaded piece '…' failed its integrity check"), loading it again can't help: only a full reload can.
+Publish with [versioned files](deployment.md#versioned-files), and let the button ask whether another version is online. If one
+is, the page loads again; if not, `Reset` tries the piece again:
 
 ```csharp
-private static void Retry(BoundaryError error)
-{
-    if (error.Message.Contains("failed its integrity check", StringComparison.Ordinal))
-    {
-        PageJs.Reload();                                        // [JSImport] of a function that calls location.reload()
-        return;
-    }
-
-    error.Reset();
-}
+e => Div(P("Could not load the page."), Button("Retry", OnClick(() => AppVersion.ReloadOr(e.Reset))))
 ```
+
+`samples/LazyRouting` does this. To let open pages go on loading their own pieces,
+[keep the older version online](deployment.md#keep-older-versions-online).
 
 ## The rules for a call the build can split
 
