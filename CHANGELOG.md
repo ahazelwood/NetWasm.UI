@@ -10,15 +10,22 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - Versioned files: `NetWasmUIVersionedFiles=true` publishes the files a page loads into `v/<version>/`, so after a
   deployment a normal reload gets the whole new app and hosts can let browsers keep that folder for a year.
-  `MapNetWasmUI` sends the headers. The app templates turn it on for Release. Off by default for existing apps. See
+  `MapNetWasmUI` sends the headers. Off by default. See
   [Versioned files](docs/deployment.md#versioned-files).
 - `AppVersion` tells an open page that another version is online (`Watch`, `UpdateAvailable`, `UpdateRequired`,
   `CheckAsync`, `Reload`, `ReloadOr`, `TryAutoReload`), and `TestRenderer.DeployNewVersion` tests that. An app that passes its own modules
   to `open()` and uses it needs the new `nwui.version` (docs/embedding.md).
+- `<VersionNotice />` shows a message with a reload button once another version is online, or the content you give it.
 - `AppVersion.Name` is the running version's name, to show on a page: a hash, or your own.
   `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
 - `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 10 versions by default), and
   the `NetWasmUIRollback` target puts one of them back.
+- `NetWasmUIPublishFiles`, a target that publishes changed stylesheets, scripts and images as a new version with the app of
+  the last publish, without compiling. Build steps that make such a file go in `NetWasmUIPublishFilesDependsOn`. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
+- Templates: `src="~/images/logo.svg"` is a file's address from the app's root, also for an app served under a path, and in the
+  version's folder if the project lists it as `NetWasmUIVersionedFile`. `Html.Asset` does the same in C#. An app that passes
+  its own modules to `open()` and uses one needs the new `nwui.assets` (docs/embedding.md). See
+  [Images and other files in templates](docs/deployment.md#images-and-other-files-in-templates).
 
 ## [0.25.0] - 2026-12-31
 

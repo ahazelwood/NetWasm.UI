@@ -6,14 +6,15 @@
 //   node versions.mjs --dir <publish dir> [--html index.html] [--base /app/] [--include <file or folder>]... [--hydrate]
 //                     [--no-recover] [--name 1.4.*]
 //                     [--previous <folder of the last publish> [--keep-days 14] [--keep-max 10]]
+//   node versions.mjs --dir <new folder> --previous <folder of the last publish> --files <list> [the options above]
 //   node versions.mjs --dir <published folder> --rollback <version or its name>
 //   node versions.mjs --dir <publish dir> --off      versioned files were on for the last publish there, and are off now
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from "./pages.mjs";
 
@@ -28,9 +29,13 @@ const PAGE_EXTENSION = ".nwuipage";
 const NOT_FOUND = "404.html";
 const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
 const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
+const FILES_META = /<meta name="nwui-files" content="[^"]*">/g;
 const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
 // The version folder in a URL this script wrote before: after a quote or a slash.
 const VERSIONED_URL = /(["'/])v\/[0-9a-f]{16}\//g;
+const PRERENDERED = /<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g;
+const MARKED = "v/nwui.current/";
+const MARKED_URL = /v\/nwui\.current\/((?:(?!v\/nwui\.current\/)[^"\s?#<>])*)/g;
 const DAY = 24 * 60 * 60 * 1000;
 
 class PublishError extends Error {}
@@ -77,6 +82,25 @@ function write(file, content) {
   writeFileSync(file, content);
   // Compressed copies of what the file was before.
   for (const extension of [".br", ".gz"]) rmSync(file + extension, { force: true });
+}
+
+// Copies what a link names and not the link: hosts often point "current" at the last release, and a copied link would have the
+// new version written into that release.
+function copyFolder(from, to, skip = () => false) {
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(from)) {
+    const source = join(from, name);
+    if (skip(source)) continue;
+    if (statSync(source).isDirectory()) copyFolder(source, join(to, name));
+    else copyFileSync(source, join(to, name));
+  }
+}
+
+// The path without links, also of a folder that isn't there yet.
+function realPath(path) {
+  try { return realpathSync.native(path); } catch { /* not there */ }
+  const parent = dirname(path);
+  return parent === path ? path : join(realPath(parent), basename(path));
 }
 
 // A step after publishing may have compressed the files of an earlier publish in this folder. A host would send such a copy
@@ -154,7 +178,8 @@ function mapStyles(source, map) {
 }
 
 const ATTRIBUTES = `(?:"[^"]*"|'[^']*'|[^'">])*`;
-const TAGS = new RegExp(`<!--[\\s\\S]*?-->|(<script\\b${ATTRIBUTES}>)([\\s\\S]*?)(</script\\s*>)|<link\\b${ATTRIBUTES}>`, "gi");
+// A prerendered part counts as one comment: its content is the app's, whose addresses a normal publish doesn't change either.
+const TAGS = new RegExp(`<!--nwui:prerender-->[\\s\\S]*?<!--/nwui:prerender-->|<!--[\\s\\S]*?-->|(<script\\b${ATTRIBUTES}>)([\\s\\S]*?)(</script\\s*>)|<link\\b${ATTRIBUTES}>`, "gi");
 const LINKED = /^(stylesheet|modulepreload|preload|prefetch|icon|mask-icon|apple-touch-icon)$/i;
 
 function attribute(tag, name) {
@@ -198,6 +223,19 @@ function versionName(name, now) {
   return name;
 }
 
+function decode(path) {
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
+// Whether `text` is one of the files, maybe with what follows an address in a style or a srcset: its characters can also be
+// in a file's name.
+function startsWithFile(text, files) {
+  for (let end = text.length; end > 0; end--) {
+    if ((end === text.length || /['(),&]/.test(text[end])) && files.has(decode(text.slice(0, end)))) return true;
+  }
+  return false;
+}
+
 // ---- the list of versions: the current one, then each kept one with the date it ends, each with its name if it has one ----
 
 function readList(dir) {
@@ -238,15 +276,18 @@ function wholeNumber(value, name, fallback) {
   return Number(value);
 }
 
+function checkSeparate(dir, previous) {
+  const inside = (x, y) => { const r = relative(realPath(x), realPath(y)); return r === "" || !(r === ".." || r.startsWith(".." + sep) || resolve(r) === r); };
+  if (inside(dir, previous) || inside(previous, dir)) {
+    throw new PublishError(`the previous publish '${previous}' and the publish folder '${dir}' must be two separate folders.`);
+  }
+}
+
 // The versions of the previous publish that stay online, each with the folder it is in, newest first.
 function keptVersions(a, dir, current, now) {
   if (text(a.previous) === "") return { kept: [], previous: null };
   const previous = resolve(text(a.previous));
-  const inside = (x, y) => { const r = relative(x, y); return r === "" || !(r === ".." || r.startsWith(".." + sep) || resolve(r) === r); };
-  if (inside(dir, previous) || inside(previous, dir)) {
-    throw new PublishError(`the previous publish '${previous}' and the publish folder '${dir}' must be two separate folders.`);
-  }
-
+  checkSeparate(dir, previous);
   const days = wholeNumber(a["keep-days"], "NetWasmUIKeepVersionsDays", 14);
   const max = wholeNumber(a["keep-max"], "NetWasmUIKeepVersionsMax", 10);
   const list = readList(previous);
@@ -272,7 +313,7 @@ function keptVersions(a, dir, current, now) {
 }
 
 // What a page or script was before this script changed it.
-const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").replace(VERSIONED_URL, "$1");
+const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").replace(FILES_META, "").replace(VERSIONED_URL, "$1");
 
 // ---- publish ----
 
@@ -294,7 +335,12 @@ function publish(a, dir) {
   const now = a.today ? Date.parse(a.today) : Date.now();
   const name = versionName(text(a.name), now);
   const all = filesIn(dir, generated);
-  const pages = new Map(all.filter(isPage).map(p => [p, unversioned(readFileSync(join(dir, p), "utf8"))]));
+  const pages = new Map(all.filter(isPage).map(p => {
+    const html = readFileSync(join(dir, p), "utf8");
+    // Prerendered content has addresses of listed files (Html.Asset), which no tag here tells apart: marked, and given the new
+    // version at the end.
+    return [p, unversioned(a.from ? html.replace(PRERENDERED, m => m.replaceAll(`v/${a.from}/`, MARKED)) : html)];
+  }));
   const mainPage = text(a.html) === "" ? "index.html" : relative(dir, resolve(dir, a.html)).split(sep).join("/");
   const main = pages.get(mainPage);
   const root = normalizeBase(main === undefined ? "" : documentBase(main) || text(a.base)) + "/";
@@ -319,10 +365,13 @@ function publish(a, dir) {
       return ref;
     });
   }
+  const listed = [];
+  const names = new Set(all);
   for (const item of a.include) {
     const path = item.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-    const files = all.filter(f => f === path || f.startsWith(path + "/"));
+    const files = names.has(path) ? [path] : all.filter(f => f.startsWith(path + "/"));
     if (files.length === 0) throw new PublishError(`NetWasmUIVersionedFile '${item}' names no file or folder of the published site.`);
+    listed.push(encodePath(path));
     files.forEach(add);
   }
 
@@ -345,7 +394,8 @@ function publish(a, dir) {
     if (after !== before) versioned.set(path, after);
     if (script) checkScript(path, after);
   }
-  if (a.hydrate) versioned.set(HYDRATE_FILE, compactScript("hydrate.js"));
+  if (a.hydrateScript) versioned.set(HYDRATE_FILE, a.hydrateScript);
+  else if (a.hydrate) versioned.set(HYDRATE_FILE, compactScript("hydrate.js"));
 
   for (const [path, html] of pages) {
     mapPage(html, (ref, tag) => {
@@ -406,7 +456,9 @@ function publish(a, dir) {
       const bare = /^<script/i.test(tag) && attribute(tag, "src") === null;
       return bare && to !== ref && to.startsWith("v/") ? "./" + to : to;
     });
-    if (name !== "") after = addName(after, name);
+    if (a.from) after = after.replace(MARKED_URL, (_, to) => (startsWithFile(to, versioned) ? `v/${version}/${to}` : to));
+    if (listed.length > 0) after = addMeta(after, "nwui-files", `v/${version}/ ${listed.join(" ")}`, "where its files are (~/ and Html.Asset)");
+    if (name !== "") after = addMeta(after, "nwui-version", name, "the version's name (AppVersion.Name)");
     if (first && !a["no-recover"]) after = addRecovery(after, first, root, folder, version);
     write(join(dir, path), after);
   }
@@ -415,7 +467,7 @@ function publish(a, dir) {
 
   for (const k of kept) {
     const folder = join(dir, "v", k.version);
-    cpSync(join(previous, "v", k.version), folder, { recursive: true });
+    copyFolder(join(previous, "v", k.version), folder);
     if (k.version !== replaced) continue;
     // The pages the last publish made: they are that version's.
     for (const path of filesIn(previous, generated).filter(isPage)) {
@@ -473,7 +525,10 @@ function turnOff(dir) {
 // the same input the same one.
 function hash(dir, versioned, page) {
   const entries = [...versioned].map(([path, content]) => [path, content ?? readFileSync(join(dir, path))]);
-  for (const path of filesIn(join(dir, "browser"))) entries.push([`browser/${path}`, readFileSync(join(dir, "browser", path))]);
+  for (const path of filesIn(join(dir, "browser"))) {
+    // A server's publish adds compressed copies afterwards: they are the same files.
+    if (!/\.(br|gz)$/.test(path)) entries.push([`browser/${path}`, readFileSync(join(dir, "browser", path))]);
+  }
   entries.push(["", page]);
   entries.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
   const total = createHash("sha256");
@@ -482,10 +537,10 @@ function hash(dir, versioned, page) {
 }
 
 // In the page and not in the version's folder: publishing the same files with another name must not change that folder.
-function addName(html, name) {
-  const meta = `<meta name="nwui-version" content="${name}">`;
+function addMeta(html, name, content, what) {
+  const meta = `<meta name="${name}" content="${content}">`;
   const at = html.search(/<\/head\s*>/i);
-  if (at < 0) warn("a page has no </head>, so it can't carry the version's name (AppVersion.Name).");
+  if (at < 0) warn("a page has no </head>, so it can't carry " + what + ".");
   return at < 0 ? html : html.slice(0, at) + meta + html.slice(at);
 }
 
@@ -499,6 +554,65 @@ function addRecovery(html, first, root, folder, version) {
     if (m[1] !== undefined && (m[1] + m[2]).includes(`v/${version}/`)) { at = m.index; break; }
   }
   return at < 0 ? html : html.slice(0, at) + block + html.slice(at);
+}
+
+// ---- publish only the project's files ----
+
+// Puts the last publish together again in a new folder as it was before its files got a version, with the project's files
+// as they are now, and publishes that. So the versions, the kept ones and a rollback work as for any other publish. The
+// pages stay as they were: publishing changed them (preloads, prerendering), and their content belongs to the app.
+function publishFiles(a, dir) {
+  const previous = resolve(text(a.previous) || ".");
+  checkSeparate(dir, previous);
+  const list = readList(previous);
+  if (list === null) throw new PublishError(`'${previous}' has no ${LIST_FILE}, so it isn't an app published with versioned files.`);
+  if (existsSync(dir) && readdirSync(dir).length > 0) throw new PublishError(`the publish folder '${dir}' is not empty. Use a new one.`);
+  // By place, so a file listed twice is put there once. One without a place is part of the app's JavaScript.
+  const files = new Map();
+  const published = statSync(join(previous, LIST_FILE)).mtimeMs;
+  const modules = [];
+  for (const line of readFileSync(a.files, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const at = line.indexOf("|");
+    if (at < 0) continue;
+    if (at === line.length - 1) {
+      const module = line.slice(0, at);
+      if (existsSync(module) && statSync(module).mtimeMs > published) modules.push(basename(module));
+      continue;
+    }
+    const to = posix.normalize(line.slice(at + 1).replace(/\\/g, "/"));
+    if (to.startsWith("../") || resolve(dir, to) === resolve(to)) throw new PublishError(`'${to}' is outside the publish folder.`);
+    if (to.startsWith("v/") && to !== "v/" + NOT_FOUND) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
+    if (!to.startsWith("browser/") && (!isPage(to) || to === "v/" + NOT_FOUND)) files.set(to, line.slice(0, at));
+  }
+
+  const current = join(previous, "v", list.current);
+  try {
+    const versions = join(previous, "v");
+    copyFolder(previous, dir, from => from === versions);
+    if (existsSync(join(versions, NOT_FOUND))) copyFolder(versions, join(dir, "v"), from => basename(from) !== NOT_FOUND);
+    copyFolder(join(current, "browser"), join(dir, "browser"));
+    const changed = [];
+    for (const [to, from] of files) {
+      const file = join(dir, to);
+      const now = readFileSync(from);
+      if (existsSync(file)) {
+        const before = readFileSync(file);
+        if (before.equals(now) || (isScript(to) && unversioned(before.toString("utf8")) === now.toString("utf8"))) continue;
+      }
+      write(file, now);
+      changed.push(to);
+    }
+
+    // From the last publish too: it belongs to the app that is there.
+    const hydrate = join(current, HYDRATE_FILE);
+    publish({ ...a, from: list.current, hydrate: false, hydrateScript: existsSync(hydrate) ? readFileSync(hydrate, "utf8") : "" }, dir);
+    console.log(changed.length === 0 ? "NetWasm.UI versions: no file changed." : `NetWasm.UI versions: changed ${changed.join(", ")}.`);
+    if (modules.length > 0) warn(`${modules.join(", ")} changed after the last publish. The app's JavaScript modules are part of the app, so that needs a normal publish.`);
+  } catch (e) {
+    // It was empty or not there, so all of it is from this run.
+    removeFolder(dir);
+    throw e;
+  }
 }
 
 // ---- rollback ----
@@ -534,6 +648,7 @@ const args = parseArgs(process.argv.slice(2));
 try {
   const dir = resolve(text(args.dir) || ".");
   if (args.rollback !== undefined) rollback(args, dir);
+  else if (args.files !== undefined) publishFiles(args, dir);
   else if (args.off) turnOff(dir);
   else publish(args, dir);
 } catch (e) {

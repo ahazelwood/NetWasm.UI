@@ -1,0 +1,13 @@
+@* The version notice as a page writes it: by default, and with content of its own. *@
+<main>
+    <VersionNotice />
+    <VersionNotice Interval="@TimeSpan.FromMinutes(10)" id="own" class="toast">
+        <strong>Version @Count is here</strong>
+        <button id="now" @onclick="AppVersion.Reload">Update now</button>
+        <template slot="Required"><p id="ended">Please update to go on.</p></template>
+    </VersionNotice>
+</main>
+
+@code {
+    public Signal<int> Count { get; } = new(2);
+}

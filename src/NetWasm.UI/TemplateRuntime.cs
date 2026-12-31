@@ -63,6 +63,10 @@ public static class TemplateRuntime
         return AttrStr(value);
     }
 
+    /// <summary>A <c>srcset</c> with its <c>~/</c> addresses resolved (see <see cref="Html.Asset"/>).</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static string AssetSet(string value) => Dom.Renderer.AssetHost.AssetSet(value);
+
     /// <summary><c>@render(expr)</c> with one argument: the content as-is.</summary>
     public static Content Render(Content content) => content;
 

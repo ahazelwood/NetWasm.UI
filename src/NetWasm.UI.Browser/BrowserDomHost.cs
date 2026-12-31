@@ -11,7 +11,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost, IVersionHost, IAssetHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -236,6 +236,20 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IVersionHost.ReloadPage() => ReloadPageJs();
 
     bool IVersionHost.ReloadPageOnce() => ReloadPageOnceJs();
+
+    // Where the app's files are (assets.mjs). Only Html.Asset and ~/ in templates reach these calls, so the build bundles the
+    // module into apps that use one only (see IAssetHost).
+    private const string AssetsModule = "nwui.assets";
+
+    [JSImport("asset", AssetsModule)]
+    private static extern string AssetJs(string path);
+
+    [JSImport("assetSet", AssetsModule)]
+    private static extern string AssetSetJs(string set);
+
+    string IAssetHost.Asset(string path) => AssetJs(path);
+
+    string IAssetHost.AssetSet(string set) => AssetSetJs(set);
 
     // Resets of a control's form (formreset.mjs). Only Html.OnFormReset reaches this call, so the build bundles the module
     // into apps that use it only (see IFormResetHost).

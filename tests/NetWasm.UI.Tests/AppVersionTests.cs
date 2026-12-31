@@ -205,6 +205,73 @@ public class AppVersionTests
         }
     }
 
+    [Fact]
+    public void The_notice_control_shows_its_own_message_or_the_apps()
+    {
+        var page = new AssetTemplates.Notices();
+        using var r = TestRenderer.Render(page);
+        // Known to a screen reader before there is a message, and empty.
+        Assert.Equal(2, r.FindAll("[role=status]").Count);
+        Assert.Empty(r.FindAll(".nwui-version-notice"));
+
+        r.DeployNewVersion();
+        var notices = r.FindAll(".nwui-version-notice");
+        Assert.Equal("A new version is online. Reload", notices[0].Text);
+        Assert.Contains("Version 2 is here", r.Find("#own.toast").Text, StringComparison.Ordinal);
+        page.Count.Value = 3;
+        Assert.Contains("Version 3 is here", r.Find("#own").Text, StringComparison.Ordinal);
+        r.Click(notices[0].Find("button"));
+        r.Click(r.Find("#now"));
+        Assert.Equal(2, r.Reloads);
+    }
+
+    [Fact]
+    public void The_notice_control_has_another_message_once_the_version_has_ended()
+    {
+        using var r = TestRenderer.Render(new AssetTemplates.Notices());
+        r.DeployNewVersion();
+        r.DeployNewVersion(required: true);
+        // Without one, the first message stays.
+        Assert.Equal("A new version is online. Reload", r.FindAll(".nwui-version-notice")[0].Text);
+        Assert.Equal("Please update to go on.", r.Find("#own.toast").Text.Trim());
+        Assert.Empty(r.FindAll("#now"));
+
+        r.DeployNewVersion();
+        Assert.Empty(r.FindAll("#ended"));
+        Assert.Single(r.FindAll("#now"));
+    }
+
+    [Fact]
+    public void The_notice_control_asks_every_hour_by_default() =>
+        Assert.Equal(TimeSpan.FromHours(1), new VersionNotice().Interval);
+
+    [Fact]
+    public void A_user_can_put_the_notice_off()
+    {
+        using var r = TestRenderer.Render(new AssetTemplates.NoticeLater());
+        r.DeployNewVersion();
+        Assert.Contains("A new version is online.", r.Find(".nwui-version-notice").Text, StringComparison.Ordinal);
+        Assert.Empty(r.FindAll(".nwui-version-notice[hidden]"));
+        r.Click(r.Find("#later"));
+        Assert.Single(r.FindAll(".nwui-version-notice[hidden]"));
+        r.DeployNewVersion();
+        Assert.Single(r.FindAll(".nwui-version-notice[hidden]"));
+
+        // Parts of the app may fail now, so it is shown again.
+        r.DeployNewVersion(required: true);
+        Assert.Single(r.FindAll(".nwui-version-notice"));
+        Assert.Empty(r.FindAll(".nwui-version-notice[hidden]"));
+        Assert.Equal(0, r.Reloads);
+    }
+
+    [Fact]
+    public async Task The_notice_control_is_empty_in_a_server_render()
+    {
+        var html = (await ServerRenderer.RenderAsync(() => new VersionNotice())).Html;
+        Assert.Contains("role=\"status\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("nwui-version-notice", html, StringComparison.Ordinal);
+    }
+
     private sealed class Retrying : Component
     {
         protected override Node Build()

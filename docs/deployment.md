@@ -414,7 +414,7 @@ Without versioned files, send `no-cache` for everything. The app's own files the
 `dotnet publish` then moves `browser/` into `v/<version>/`, puts a copy of the other files the pages load
 there, and points the pages at that folder. The version is a hash of those files, so a new version has new
 URLs. After a deployment, a visit or a normal reload gets the whole new app; nobody has to clear a
-cache. The same files give the same version. The templates turn this on for Release.
+cache. The same files give the same version.
 
 ```text
 index.html               loads v/3f0c…/app.mjs
@@ -428,6 +428,7 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
   `new URL("…", import.meta.url)`, `url(…)`, `@import`). They get a second address below `v/`, also those of a page
   your host protects by its path: keep secrets out of them. Every other file has only its own address.
   All of `browser/` moves, so a rule your host has for `/browser/*` must name `/v/*/browser/*` instead.
+- **Images and other files in templates**: see [below](#images-and-other-files-in-templates).
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
 - **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
@@ -552,9 +553,89 @@ CloudFront function that sends addresses without a file extension to `/index.htm
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.
 
+### Images and other files in templates
+
+Start the address with `~/`, which is the app's root, and list the file or its folder:
+
+```html
+<img src="~/images/logo.svg" alt="Shop">
+```
+
+```xml
+<NetWasmUIVersionedFile Include="images" />
+```
+
+The image then loads from `v/<version>/images/logo.svg`, and browsers may keep it. A file that isn't listed, the dev server and
+an app without versioned files give the plain address, `/images/logo.svg`. For an app served under `/shop/`, both start with
+`/shop/`. In C#, and for a component's property, use `Asset`: `<Avatar Image="@Asset("images/ann.png")" />`.
+
+- **Where `~/` works:** in `src`, `srcset` and `poster`, in `data` on `<object>`, and in `href` on `<link>` and SVG's `<use>`,
+  `<image>` and `<feImage>`, with code too: `src="~/flags/@(code).svg"`. Not on `<a>`: people keep the address of a link.
+- **A value from a user in a `srcset`** needs `Uri.EscapeDataString`: `srcset="~/img/@(Uri.EscapeDataString(name)).png 2x"`. As in
+  any `srcset`, a space or comma in it would start another image, which may be on another site.
+- **Stylesheets need none of this.** Write `url(images/back.png)`, relative to the stylesheet: publishing finds it, and it needs
+  no item. `~/` means nothing there.
+- **Pages keep their plain address**, also in a listed folder: `~/docs/terms.html` never has a version.
+- **List a folder** and not a pattern like `images\**`: each page carries the list, and a pattern puts every file in it.
+- **Call `Asset` in `Build`**, not in a constructor or a field: before the app starts, it throws.
+- **Each version has new addresses for all listed files**, so it suits icons and small images better than large photos.
+- **Rendering on a server other than ASP.NET Core:** set `ServerRenderOptions.Page` to the client's `index.html`.
+
 ### Tell the user about a new version
 
-A page that stays open keeps running its version. `AppVersion` tells it that another one is online:
+A page that stays open keeps running its version. Put a `<VersionNotice />` in the root component, and it says so once
+another one is online, with a button that reloads the page:
+
+```razor
+<VersionNotice />
+```
+
+To write the message yourself, give it content. `Required` is optional: a message for when the running version is no longer
+online, so parts of the app may fail to load.
+
+```razor
+<VersionNotice class="toast" Interval="@TimeSpan.FromMinutes(10)">
+    <strong>We've made some improvements.</strong>
+    <button @onclick="AppVersion.Reload">Update now</button>
+    <template slot="Required">
+        <p>This version has ended. <button @onclick="AppVersion.Reload">Update</button></p>
+    </template>
+</VersionNotice>
+```
+
+- It checks when the page is seen again, and every hour meanwhile. `Interval` changes the hour.
+- **A "Later" button** hides the notice until the page is loaded again, or until its version has ended:
+
+```razor
+<VersionNotice hidden="@(later.Value && !AppVersion.UpdateRequired.Value)">
+    A new version is online.
+    <button @onclick="AppVersion.Reload">Reload</button>
+    <button @onclick="() => later.Value = true">Later</button>
+</VersionNotice>
+
+@code {
+    private readonly Signal<bool> later = new(false);
+}
+```
+
+- The message is in a `<div class="nwui-version-notice">`, which gets the tag's `class`, `id` and other attributes too. It has
+  no style of its own. For a bar at the bottom of the window, as Blazor's error message:
+
+```css
+.nwui-version-notice {
+    position: fixed;
+    inset: auto 0 0;
+    padding: 0.75rem 1.25rem;
+    background: lightyellow;
+    color: black;
+    box-shadow: 0 -1px 2px rgb(0 0 0 / 20%);
+}
+```
+
+- Screen readers read the message when it appears.
+- Every message is your own content, so it can be in the user's language. The default one is in English.
+
+For full control, use `AppVersion`, which the notice is made of:
 
 ```csharp
 AppVersion.Watch();     // when the page is seen again; Watch(TimeSpan.FromMinutes(10)) also asks meanwhile
@@ -666,6 +747,38 @@ If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDa
 have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
 CDN's cache: it may keep that folder for a year. Publish a server to a new or empty folder: `-o` to one you used before leaves
 the old `client/v/<version>/` there.
+
+### Publish only changed files
+
+For a change to a stylesheet, an image or a script the page loads, the app doesn't have to be compiled again:
+
+```shell
+dotnet msbuild -restore -t:NetWasmUIPublishFiles -p:Configuration=Release -p:NetWasmUIPreviousPublish=out/current/ -p:PublishDir=out/new/
+```
+
+This copies the last publish to a new folder, puts in the files the project publishes as they
+are now, and makes a new version of the result. The last version stays beside it, and you can go back to it. Both paths are
+relative to the project, and the new folder must be empty or not there yet.
+
+- **What it leaves as it was:** the C# and `.nwui` files, the pages (`index.html`, and prerendered ones), the app's
+  JavaScript modules (`NetWasmJavaScriptModule`), and the files of the libraries the app uses. Those need a normal
+  publish. A module that is newer than the last publish gives a warning. A file you deleted from the project stays.
+- **A file a build step makes**, such as a compiled stylesheet, is included when its targets are in
+  `NetWasmUIPublishFilesDependsOn`. They run first, and the `NetWasmSiteFile` items they add are published. The app's own
+  `NwUiAsset` files, and what `NwUiPrepareAssetsDependsOn` makes for them, are included already. In the project file:
+
+  ```xml
+  <PropertyGroup>
+    <NetWasmUIPublishFilesDependsOn>$(NetWasmUIPublishFilesDependsOn);BuildStyles;AddStyles</NetWasmUIPublishFilesDependsOn>
+  </PropertyGroup>
+  ```
+
+- **Everything the pages load gets a new URL**, also what didn't change, so a returning visitor loads the app once more.
+  A file that keeps its own address, such as an image only C# names, makes no new version.
+- **With `MapNetWasmUI`**, use the server's `client` folder for both and copy the rest of the server beside it. The pages, a changed
+  file, and scripts and stylesheets with addresses in them have no Brotli copy until the next normal publish. Start the server again after deploying: it reads the pages and
+  the list of compressed files once.
+- **The templates' NetWasm server** has the files inside it and needs a normal publish.
 
 ### Go back to an earlier version
 

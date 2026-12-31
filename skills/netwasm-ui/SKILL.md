@@ -272,10 +272,10 @@ constant (lowercase letters, digits, hyphens) and the body a lambda written at t
 them into a local first. A failed load goes to the nearest `ErrorBoundary`; `Reset()` retries.
 
 Deployments: `<NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>` for Release publishes into `v/<version>/`, so
-users never run old cached files. `AppVersion.Watch()` in the root component and
-`When(() => AppVersion.UpdateAvailable.Value, …)` with a button that calls `AppVersion.Reload` tell an open page about a new
-version; retry a failed piece with `OnClick(() => AppVersion.ReloadOr(error.Reset))`. See
-`docs/deployment.md`.
+users never run old cached files. `<VersionNotice />` in the root component tells an open page about a new version; its content
+replaces the message (a button there calls `AppVersion.Reload`), and `AppVersion.Watch()` with `UpdateAvailable` does it by hand; retry a failed piece with `OnClick(() => AppVersion.ReloadOr(error.Reset))`. An
+image in a template is `src="~/images/logo.svg"` (in C#, `Asset("images/logo.svg")`), and `<NetWasmUIVersionedFile Include="images" />`
+versions it. See `docs/deployment.md`.
 
 ## NetWasm constraints
 
