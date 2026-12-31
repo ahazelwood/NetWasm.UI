@@ -6,6 +6,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- Versioned files: `NetWasmUIVersionedFiles=true` publishes the files a page loads into `v/<version>/`, so after a
+  deployment a normal reload gets the whole new app and hosts can let browsers keep that folder for a year.
+  Off by default. See
+  [Versioned files](docs/deployment.md#versioned-files).
+
 ## [0.25.0] - 2026-12-31
 
 ### Added

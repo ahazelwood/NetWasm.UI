@@ -64,6 +64,3 @@ These are questions, not prerequisites for Fullstack Preview.
 - **Size:** report size per feature in CI and explore a smaller JS host for page-only apps.
 - **Development:** preserve list and object signals on reload, swap CSS without a reload and
   speed up incremental NetWasm publishing.
-- **Production caching:** opt in to publishing `browser/` under `v/<fingerprint>/` using
-  `deployment.json`'s `buildFingerprint`. An import map in `index.html` could then point to
-  immutable assets without caching old code under stable names.

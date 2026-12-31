@@ -7,6 +7,7 @@
 //
 //   node prerender.mjs --dir <publish dir> --module browser/App.mjs --html index.html
 //                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html] [--hydrate]
+//                      [--hydrate-file v/<version>/nwui.hydrate.js]
 //                      [--option name=value]...
 //
 // Each route renders in its own Node process (a Wasm instance and its static state serve one route).
@@ -23,6 +24,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
+import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from "./pages.mjs";
 
 
 function parseArgs(argv) {
@@ -42,10 +44,7 @@ function parseArgs(argv) {
 
 const START = "<!--nwui:prerender-->";
 const END = "<!--/nwui:prerender-->";
-// With --hydrate, the hydration script the page gets with its content (see hydrate.js), between these markers. It is
-// written next to the page as a file, not inline, so a strict Content Security Policy ('self') allows it. Without it,
-// the app replaces the prerendered content, and the page loads nothing more.
-const HYDRATE_FILE = "nwui.hydrate.js";
+// Around the hydration script a page gets with --hydrate (see HYDRATE_FILE).
 const HYDRATE_START = "<!--nwui:hydrate-->";
 const HYDRATE_END = "<!--/nwui:hydrate-->";
 // After a route's <title>: the page's own title, which dom.mjs reads (meta[name=nwui-title]).
@@ -77,8 +76,10 @@ function main(a) {
 
   if (a.shell && a.shell !== true) writeFileSync(resolve(dir, a.shell), shell);
 
+  // With versioned files (versions.mjs) the script is in the version's folder.
+  const hydrateFile = a["hydrate-file"] && a["hydrate-file"] !== true ? a["hydrate-file"] : HYDRATE_FILE;
   // A file from an earlier publish with --hydrate.
-  if (!a.hydrate) rmSync(resolve(dir, HYDRATE_FILE), { force: true });
+  if (!a.hydrate || hydrateFile !== HYDRATE_FILE) rmSync(resolve(dir, HYDRATE_FILE), { force: true });
 
   const work = mkdtempSync(join(tmpdir(), "nwui-prerender-"));
   try {
@@ -101,7 +102,7 @@ function main(a) {
         continue;
       }
 
-      const html = inject(shell, r, a.hydrate ? base : null);
+      const html = inject(shell, r, a.hydrate ? `${base}/${hydrateFile}` : null);
       if (html === null) {
         warn(`mount target '${r.selector}' not found in ${htmlPath} (only an empty element selected by #id is supported).`);
         continue;
@@ -110,7 +111,7 @@ function main(a) {
       const out = resolve(dir, route.output || defaultOutput(route.path, a.html ?? "index.html"));
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, html);
-      if (a.hydrate) writeFileSync(resolve(dir, HYDRATE_FILE), hydrateScript());
+      if (a.hydrate) writeFileSync(resolve(dir, hydrateFile), compactScript("hydrate.js"));
       console.log(`NetWasm.UI prerender: ${route.path} -> ${out} (${Buffer.byteLength(r.html)} bytes)`);
     }
   } finally {
@@ -124,16 +125,7 @@ function warn(message) {
   console.log(`NetWasm.UI prerender warning: ${message}`);
 }
 
-// Removes a previous prerender, so publishing twice gives the same page and --shell gets the bare page.
-function strip(html) {
-  return html
-    .replace(/<title>[\s\S]*?<\/title><meta name="nwui-title" content="([^"]*)">/i, (_, own) => `<title>${own}</title>`)
-    .replace(/<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g, "")
-    .replace(/<!--nwui:hydrate-->[\s\S]*?<!--\/nwui:hydrate-->/g, "")
-    .replace(/\sdata-nwui-prerender(="[^"]*")?/g, "");
-}
-
-function inject(shell, r, base) {
+function inject(shell, r, hydrateUrl) {
   const m = /^#([\w-]+)$/.exec(r.selector);
   if (!m) return null;
   const open = new RegExp(`<([a-zA-Z][\\w-]*)((?:\\s[^>]*?)?\\sid=(["']?)${m[1]}\\3(?:[\\s/][^>]*)?)>(\\s*)</\\1>`);
@@ -148,19 +140,11 @@ function inject(shell, r, base) {
     html = html.replace(/<title>([\s\S]*?)<\/title>/i,
       (_, own) => `<title>${escapeText(r.title)}</title>${TITLE_START}${own.replace(/"/g, "&quot;")}${TITLE_END}`);
   }
-  if (base === null) return html;
+  if (hydrateUrl === null) return html;
   // A classic script before </body>: it runs before the app's module scripts, which are deferred.
-  const script = `${HYDRATE_START}<script src="${base}/${HYDRATE_FILE}"></script>${HYDRATE_END}`;
+  const script = `${HYDRATE_START}<script src="${hydrateUrl}"></script>${HYDRATE_END}`;
   const body = html.toLowerCase().lastIndexOf("</body");
   return body < 0 ? html + script : html.slice(0, body) + script + html.slice(body);
-}
-
-// hydrate.js (next to this file) without its comment lines and indentation, as NwUi.Server inlines it.
-let hydrateSource = null;
-function hydrateScript() {
-  hydrateSource ??= readFileSync(join(dirname(fileURLToPath(import.meta.url)), "hydrate.js"), "utf8")
-    .split("\n").map(l => l.trim()).filter(l => l !== "" && !l.startsWith("//")).join("\n");
-  return hydrateSource;
 }
 
 // "/" -> index.html, "/about" -> about.html, "/docs/intro" -> docs/intro.html: hosts such as GitHub Pages,
@@ -168,17 +152,6 @@ function hydrateScript() {
 function defaultOutput(path, html) {
   const p = path.split(/[?#]/)[0].replace(/^\/+|\/+$/g, "");
   return p === "" ? html : p + ".html";
-}
-
-function documentBase(html) {
-  const m = /<base\s[^>]*href=["']?([^"'\s>]*)/i.exec(html);
-  if (!m) return "";
-  try { return new URL(m[1], "http://x/").pathname; } catch { return ""; }
-}
-
-function normalizeBase(b) {
-  const t = String(b ?? "").replace(/^\/+|\/+$/g, "");
-  return t === "" ? "" : "/" + t;
 }
 
 // ---- child: render one route ----

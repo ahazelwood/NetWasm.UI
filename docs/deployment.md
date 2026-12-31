@@ -17,7 +17,8 @@ see production sizes.
 
 ## What to deploy
 
-Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder.
+Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder, or, with
+[versioned files](#versioned-files), `v/` and `nwui.version.txt`.
 The `*.dll` and `*.pdb` files in the publish root are build artifacts and are never downloaded.
 `deployment.json` lists every artifact the runtime may load, with its SHA-256.
 
@@ -376,16 +377,84 @@ Apps (see [`site/README.md`](../site/README.md)).
 
 ## Caching
 
-Serve the app's files with `Cache-Control: no-cache` and ETags. Browsers then revalidate (cheap
-304s) and download only what changed. The hashed `netwasm.runtime.*.mjs` chunks can be served with
-`Cache-Control: public, max-age=31536000, immutable`.
+Publish with [versioned files](#versioned-files), and send these headers:
 
-Don't give the other files a long `max-age`. NetWasm's runtime chunks have hashed names
-(`netwasm.runtime.<hash>.mjs`), but the app's own files have **stable names**
-(`browser/App.wasm`, `browser/App.mjs`), so a long `Cache-Control: max-age` would keep old code
-after a deploy. Fingerprinted output is not supported yet. `browser/deployment.json` contains a
-`buildFingerprint`; a planned opt-in publish step will move `browser/` to `v/<fingerprint>/` so
-hosts can use `Cache-Control: immutable`.
+| Path | `Cache-Control` |
+|---|---|
+| `/v/…` | `public, max-age=31536000, immutable` |
+| Everything else, above all the pages and `nwui.version.txt` | `no-cache` (with an ETag or `Last-Modified` for cheap 304s) |
+
+Without versioned files, send `no-cache` for everything. The app's own files then have **stable names**
+(`browser/App.wasm`, `browser/App.mjs`), so a long `max-age` keeps old code after a deployment.
+
+### Versioned files
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
+</PropertyGroup>
+```
+
+`dotnet publish` then moves `browser/` into `v/<version>/`, puts a copy of the other files the pages load
+there, and points the pages at that folder. The version is a hash of those files, so a new version has new
+URLs. After a deployment, a visit or a normal reload gets the whole new app; nobody has to clear a
+cache. The same files give the same version.
+
+```text
+index.html               loads v/3f0c…/app.mjs
+app.mjs, app.css, …      where they were, for pages of your own that use them
+nwui.version.txt         the version that is online
+v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
+```
+
+- **Which files.** The scripts, stylesheets and icons in the pages' tags, and what those import (`import`,
+  `new URL("…", import.meta.url)`, `url(…)`, `@import`). They get a second address below `v/`, also those of a page
+  your host protects by its path: keep secrets out of them. Every other file has only its own address.
+  All of `browser/` moves, so a rule your host has for `/browser/*` must name `/v/*/browser/*` instead.
+- **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
+  such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
+- **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
+  were, and removes `v/` and `nwui.version.txt`.
+- **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
+- **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
+  that aren't there yet.
+
+`MapNetWasmUI` sends `no-cache` for every file. On other hosts, set the headers above:
+
+```nginx
+# nginx
+map $uri $nwui_cache {   # beside the server block
+  default "no-cache";
+  "~^/v/[0-9a-f]{16}/" "public, max-age=31536000, immutable";
+}
+# In the server block, beside your security headers: a location with an add_header of its own loses all of those.
+add_header Cache-Control $nwui_cache;
+location /v/ { try_files $uri =404; }
+location / { try_files $uri /index.html; }
+```
+
+```text
+# Netlify and Cloudflare Pages: a file named _headers
+/*
+  Cache-Control: no-cache
+/v/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+```
+
+```json
+// Azure Static Web Apps: staticwebapp.config.json
+{
+  "routes": [{ "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } }],
+  "navigationFallback": { "rewrite": "/index.html", "exclude": ["/v/*"] },
+  "globalHeaders": { "Cache-Control": "no-cache" }
+}
+```
+
+A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
+minutes and that can't be changed: a new version shows up after at most that time.
+
+### Compiling
 
 Browsers recompile the Wasm on every visit. The NetWasm runtime verifies each artifact's SHA-256
 before it calls `WebAssembly.compile`, so the browser's compiled-code cache (which needs

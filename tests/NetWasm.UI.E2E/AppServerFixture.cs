@@ -114,7 +114,8 @@ public class AppServerFixture : IAsyncLifetime
         server?.Dispose();
     }
 
-    private async Task<string> StartServerAsync()
+    /// <summary>Starts the server and returns its address.</summary>
+    protected virtual async Task<string> StartServerAsync()
     {
         var root = FindRepoRoot();
         await PrepareAsync(root);
@@ -202,18 +203,32 @@ public class AppServerFixture : IAsyncLifetime
     /// process tree of the server that started them and die when it is killed, failing a build still using them
     /// ("Child node exited prematurely").
     /// </summary>
-    protected static void NoNodeReuse(ProcessStartInfo psi)
+    internal static void NoNodeReuse(ProcessStartInfo psi)
     {
         psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
     }
 
+    /// <summary><see cref="PublishAsync"/> for a test: not while a fixture builds, maybe the same sample.</summary>
+    internal static async Task PublishAloneAsync(string project, string output, params string[] properties)
+    {
+        await StartGate.WaitAsync();
+        try
+        {
+            await PublishAsync(FindRepoRoot(), project, output, properties);
+        }
+        finally
+        {
+            StartGate.Release();
+        }
+    }
+
     /// <summary>Publishes <paramref name="project"/> in Release into <paramref name="output"/>.</summary>
-    protected static async Task PublishAsync(string root, string project, string output)
+    internal static async Task PublishAsync(string root, string project, string output, params string[] properties)
     {
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         NoNodeReuse(psi);
-        foreach (var a in new[] { "publish", project, "-o", output })
+        foreach (var a in new[] { "publish", project, "-o", output }.Concat(properties))
         {
             psi.ArgumentList.Add(a);
         }
