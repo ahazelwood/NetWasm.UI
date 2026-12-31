@@ -23,6 +23,8 @@ const RECOVER_FILE = "nwui.recover.js";
 // MapNetWasmUI doesn't know and so never sends: a page the server protects by its path must not get a second address.
 const PAGES = "nwui.pages";
 const PAGE_EXTENSION = ".nwuipage";
+// The one file of the app's own that v/ may have: some hosts send index.html for a missing file, unless its folder has this.
+const NOT_FOUND = "404.html";
 const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
 const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
 const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
@@ -224,7 +226,7 @@ function writeList(dir, current, name, kept) {
 function versionFolders(dir) {
   const v = join(dir, "v");
   if (!existsSync(v)) return [];
-  const names = readdirSync(v);
+  const names = readdirSync(v, { withFileTypes: true }).filter(e => e.name !== NOT_FOUND || !e.isFile()).map(e => e.name);
   const other = names.find(n => !VERSION.test(n));
   if (other) {
     throw new PublishError(`the app has a folder 'v' of its own (v/${other}). Versioned files use that folder: rename yours.`);

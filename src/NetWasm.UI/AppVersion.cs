@@ -46,8 +46,9 @@ public static class AppVersion
     public static IReadOnlySignal<bool> UpdateAvailable => Checks.Available;
 
     /// <summary>
-    /// Whether another version is online and the running one is no longer: its time (<c>NetWasmUIKeepVersionsDays</c>) is
-    /// over, or none was kept. A page, view or worker that wasn't loaded yet may then fail to load.
+    /// Whether another version is online and the running one is no longer: a later publish removed it
+    /// (<c>NetWasmUIKeepVersionsDays</c>, <c>NetWasmUIKeepVersionsMax</c>), or none was kept. A page, view or worker that
+    /// wasn't loaded yet may then fail to load.
     /// </summary>
     public static IReadOnlySignal<bool> UpdateRequired => Checks.Required;
 

@@ -216,6 +216,40 @@ public sealed class VersionedFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_page_for_missing_files_may_be_in_v()
+    {
+        const string Missing = "<script src=\"/app.mjs\"></script>";
+        App("plain");
+        App("one");
+        Write("one/v/404.html", Missing);
+        var one = Publish("one");
+        Assert.Equal(Publish("plain"), one);        // no part of the version
+        foreach (var file in Directory.GetFiles(Full("plain"), "*", SearchOption.AllDirectories))
+        {
+            Assert.Equal(File.ReadAllText(file), Read("one/" + Path.GetRelativePath(Full("plain"), file)));
+        }
+
+        Assert.Equal(Files("plain").Length + 1, Files("one").Length);
+
+        App("two", wasm: "two");
+        Write("two/v/404.html", Missing);
+        var two = Publish("two", "--previous", Full("one"));
+        Assert.StartsWith(one, Assert.Single(Lines("two")[1..]));
+        Assert.Equal(Missing, Read("two/v/404.html"));
+
+        var (code, output) = Versions(["--dir", Full("two"), "--rollback", one]);
+        Assert.True(code == 0, output);
+        Assert.Equal(Missing, Read("two/v/404.html"));
+        Assert.False(Directory.Exists(Full("two/v/" + two)));
+
+        // Again to the same place.
+        App("one", wasm: "three");
+        Assert.NotEqual(one, Publish("one"));
+        Assert.Equal(Missing, Read("one/v/404.html"));
+        Assert.False(Directory.Exists(Full("one/v/" + one)));
+    }
+
+    [Fact]
     public void A_folder_v_of_the_app_or_no_app_is_an_error_that_changes_nothing()
     {
         App("site");
@@ -227,6 +261,10 @@ public sealed class VersionedFilesTests : IDisposable
         App("sealed", page: Page.Replace("src=\"app.mjs\"", "src=\"app.mjs\" integrity=\"sha256-x\""));
         Fails("has an integrity attribute", "--dir", Full("sealed"));
         Assert.True(Directory.Exists(Full("sealed/browser")));
+
+        Write("folder/browser/deployment.json", "{}");
+        Write("folder/v/404.html/x.txt", "x");
+        Fails("a folder 'v' of its own", "--dir", Full("folder"));
 
         Write("empty/index.html", Page);
         Fails("no app in", "--dir", Full("empty"));
@@ -579,6 +617,7 @@ public sealed class VersionedFilesTests : IDisposable
     [InlineData("/v/0123456789abcdef/app.mjs", true)]
     [InlineData("/v/0123456789abcdef/", false)]
     [InlineData("/v/0123456789abcdef", false)]
+    [InlineData("/v/404.html", false)]
     [InlineData("/v/0123456789ABCDEF/app.mjs", false)]
     [InlineData("/v/0123456789abcde/app.mjs", false)]
     [InlineData("/v/0123456789abcdef0/app.mjs", false)]

@@ -164,7 +164,8 @@ Task<CityForecast[]> GetForecastByCityAsync(string city);
 
 Where you don't keep one, the page can offer the new version:
 `catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch) { await AppVersion.CheckAsync(); }`
-sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one.
+sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one. To do it in one place for
+all calls, use [a client filter](#send-the-apps-version-with-each-call).
 
 ### Paths
 
@@ -881,6 +882,34 @@ public sealed class AuthHeaderFilter(Func<string> token) : IServerClientFilter
 ```csharp
 builder.Services.AddServerClient<INotesApi>(o => o.AddFilter(new AuthHeaderFilter(() => tokens.Current)));
 ```
+
+### Send the app's version with each call
+
+This one tells the server which [version of the app](deployment.md#name-your-versions) calls, for its log, and looks for a new
+version when an operation has changed:
+
+```csharp
+public sealed class VersionFilter : IServerClientFilter
+{
+    public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
+    {
+        context.SetHeader("X-App-Version", AppVersion.Name ?? "development");
+        try
+        {
+            await next(context);
+        }
+        catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch)
+        {
+            await AppVersion.CheckAsync();      // sets UpdateAvailable, for a notice
+            throw;
+        }
+    }
+}
+```
+
+The browser sends the header, so don't decide with it what a caller may do. An API on another origin must allow it (CORS).
+
+### What a filter can do
 
 What a filter sees and can do, through `ServerRequestContext`:
 
