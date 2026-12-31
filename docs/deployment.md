@@ -457,13 +457,24 @@ location / { try_files $uri /index.html; }
 ```
 
 ```text
-# Netlify and Cloudflare Pages: a file named _headers
+# Cloudflare Pages: a file named _headers
 /*
   Cache-Control: no-cache
 /v/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 ```
+
+Cloudflare Pages sends `index.html` for a missing file. Add a file `v/404.html` to the site, with any text, and it sends that
+one with status 404 for what is missing below `v/`.
+
+```text
+# Netlify: a file named _headers. Other files get "max-age=0, must-revalidate" by themselves.
+/v/*
+  Cache-Control: public, max-age=31536000, immutable
+```
+
+If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on a line before it.
 
 ```json
 // Azure Static Web Apps: staticwebapp.config.json
