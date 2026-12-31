@@ -674,7 +674,7 @@ dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=2.4.0 -p:PublishDir=o
 ```
 
 `nwui.version.txt` lists the versions and their names; either works here. This restores that version's pages, removes the current version and changes nothing
-if the version isn't there. Then deploy the folder. Pages that run the withdrawn version see `UpdateRequired`, as for a
+if the version isn't there. Then deploy the folder, and publish the next version to another one. Pages that run the withdrawn version see `UpdateRequired`, as for a
 new version. Files that aren't versioned and the server stay as they are: roll those back yourself.
 
 The pages for this are in `v/<version>/nwui.pages/`. `MapNetWasmUI` and the templates' NetWasm server never send them. If another host protects some

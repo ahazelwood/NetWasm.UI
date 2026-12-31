@@ -467,6 +467,18 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.False(File.Exists(Full("two/only-two.html")));
         Assert.False(Directory.Exists(Full("two/v/" + two)));
         Assert.Contains($"/v/{one}/browser/Shop.mjs", Read("two/app.mjs"));
+
+        // A publish to the same folder doesn't bring the page back, which is older than the one the rollback put there.
+        Write("two/browser/deployment.json", "{}");
+        Fails("was rolled back", "--dir", Full("two"));
+        Fails("was rolled back", "--dir", Full("two"), "--off");
+        Assert.Equal([one], Lines("two"));
+        Assert.Equal(Read("one/index.html"), Read("two/index.html"));
+
+        // It can be the last publish of the next one.
+        App("three", wasm: "three");
+        Publish("three", "--previous", Full("two"));
+        Assert.StartsWith(one, Lines("three")[1]);
     }
 
     [Fact]

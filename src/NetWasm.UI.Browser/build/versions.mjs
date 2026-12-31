@@ -276,10 +276,20 @@ const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").rep
 
 // ---- publish ----
 
+// After a rollback the pages are those of the earlier version, and newer than their sources: publishing would leave them there,
+// and nothing would say so. Only a rollback leaves the current version's folder with pages.
+function checkNotRolledBack(dir) {
+  const list = readList(dir);
+  if (list !== null && existsSync(join(dir, "v", list.current, PAGES))) {
+    throw new PublishError(`'${dir}' was rolled back, so its pages are those of the earlier version. Publish to a new or empty folder.`);
+  }
+}
+
 function publish(a, dir) {
   if (!existsSync(join(dir, "browser", "deployment.json"))) {
     throw new PublishError(`no app in '${join(dir, "browser")}'.`);
   }
+  checkNotRolledBack(dir);
   const old = versionFolders(dir);
   const now = a.today ? Date.parse(a.today) : Date.now();
   const name = versionName(text(a.name), now);
@@ -436,6 +446,7 @@ function turnOff(dir) {
   if (!existsSync(join(dir, "browser", "deployment.json"))) {
     throw new PublishError(`no app in '${join(dir, "browser")}'.`);
   }
+  checkNotRolledBack(dir);
   const versions = readFileSync(join(dir, LIST_FILE), "utf8").split(/\r?\n/).map(l => l.split(" ")[0]).filter(v => VERSION.test(v));
   for (const path of filesIn(dir, generated)) {
     if (!isScript(path) && !isPage(path)) continue;
