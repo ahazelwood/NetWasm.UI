@@ -564,6 +564,9 @@ Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`.
   not by one, and publishing the same source again changes the pages.
 - **The folder keeps its own name**, so a name used twice can't bring old files back. Publishing the same files with
   another name changes only the pages. `AppVersion.Current` is the folder's name.
+- **Everyone can read the names** in `nwui.version.txt`, also those of the kept versions: no customer or branch names.
+- **For error reports**, send the name along: `App.OnError = ex => Report(AppVersion.Name ?? "development", ex);`. For a
+  server's log, [send it with each call](server-functions.md#send-the-apps-version-with-each-call).
 
 `Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
 server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
