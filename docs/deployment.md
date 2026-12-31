@@ -669,7 +669,7 @@ the old `client/v/<version>/` there.
 
 ### Publish only changed files
 
-For a change to a stylesheet, a script or an image, the app doesn't have to be compiled again:
+For a change to a stylesheet, an image or a script the page loads, the app doesn't have to be compiled again:
 
 ```shell
 dotnet msbuild -restore -t:NetWasmUIPublishFiles -p:Configuration=Release -p:NetWasmUIPreviousPublish=out/current/ -p:PublishDir=out/new/
@@ -679,8 +679,19 @@ This copies the last publish to a new folder, puts in the files the project publ
 are now, and makes a new version of the result. The last version stays beside it, and you can go back to it. Both paths are
 relative to the project, and the new folder must be empty or not there yet.
 
-- **What it leaves as it was:** the C# and `.nwui` files, the pages (`index.html`, and prerendered ones), and the files
-  of the libraries the app uses. Those need a normal publish. A file you deleted from the project stays.
+- **What it leaves as it was:** the C# and `.nwui` files, the pages (`index.html`, and prerendered ones), the app's
+  JavaScript modules (`NetWasmJavaScriptModule`), and the files of the libraries the app uses. Those need a normal
+  publish. A module that is newer than the last publish gives a warning. A file you deleted from the project stays.
+- **A file a build step makes**, such as a compiled stylesheet, is included when its targets are in
+  `NetWasmUIPublishFilesDependsOn`. They run first, and the `NetWasmSiteFile` items they add are published. The app's own
+  `NwUiAsset` files, and what `NwUiPrepareAssetsDependsOn` makes for them, are included already. In the project file:
+
+  ```xml
+  <PropertyGroup>
+    <NetWasmUIPublishFilesDependsOn>$(NetWasmUIPublishFilesDependsOn);BuildStyles;AddStyles</NetWasmUIPublishFilesDependsOn>
+  </PropertyGroup>
+  ```
+
 - **Everything the pages load gets a new URL**, also what didn't change, so a returning visitor loads the app once more.
   A file that keeps its own address, such as an image only C# names, makes no new version.
 - **With `MapNetWasmUI`**, use the server's `client` folder for both and copy the rest of the server beside it. The pages, a changed
