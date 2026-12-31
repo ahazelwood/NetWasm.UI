@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-31
+
 ### Added
 
 - Templates: the warning `NWUI007` for a lower-case tag that is no HTML, SVG or MathML element, when the template can
@@ -112,7 +114,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
-
 - Keys by name: `Keys.Enter`, `Keys.Space`, `Keys.ArrowDown` and the others are constants for
   `e.Key`. `e.Is("k")` compares a key, a character in either case; `e.Is(Keys.Enter,
   EventModifiers.Ctrl)` wants exactly those modifiers; `e.CtrlOrMeta` is Ctrl, or Cmd on a Mac. In
