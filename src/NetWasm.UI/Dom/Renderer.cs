@@ -296,7 +296,7 @@ public static class Renderer
 
     // ---- mutation ----
 
-    internal static void SetText(int id, string text)
+    internal static void SetText(int id, string? text)
     {
         batch.Op(Op.SetText);
         batch.Int(id);

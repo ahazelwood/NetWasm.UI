@@ -17,6 +17,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   does the same. A call that returns a handler is still a handler.
 - Templates: code to run on an event can use the event as `e`, without `e =>`: `@onkeydown="OnKey(e, post)"`.
   A loop variable or member of your own called `e` keeps its meaning. See "Code as a handler" in docs/templates.md.
+- Templates take more of C#: `@foreach (var (key, value) in pairs)`, an index through `?` or `!`
+  (`@items?[0].Name`, which used to print the rest as text), and the variables of a condition in its
+  block, `@if (Selected is { } item) { <b>@item.Name</b> }`. That block is built again when another
+  item matches. A `@prop` default can be `[1, 2]`, a lambda or `new() { … }`, with the type of the
+  prop: `new()` used to give an empty prop. `@item?.Name` no longer gives a nullability warning; it
+  shows nothing for null, as before. A template that uses none of these compiles to the same code.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
@@ -188,6 +194,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
   formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
   one can also catch its exception on every update, not only the first time.
+- Templates: an attribute named `$`, as in `<p $>`, is an error (`NWUI001`). NetWasm.UI marks the elements it fills in
+  with it, so values and handlers after it could end up on the wrong element, without a word.
 - Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
   several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
   and a lambda no longer gives CS0201.

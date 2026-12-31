@@ -92,6 +92,7 @@ Each row shows template syntax and the C# it compiles to.
 | `@if (c) { … } else if (c2) { … } else { … }` | `When(...)`; a chain shares one memoized selector |
 | `@switch (x) { case 1: <p>…</p> case 2 or 3: <p>…</p> default: <p>…</p> }` | the same selector as an `@if` chain, with C# `case` labels; see [`@switch`](#switch) |
 | `@foreach (var x in items) { <li @key="x.Id">…</li> }` | a keyed list (see [Rows of an `@foreach`](#rows-of-an-foreach)); `items` may be a list expression or an `IReadOnlySignal<IReadOnlyList<T>>`; without `@key` the item itself is the key |
+| `@foreach (var (key, value) in pairs) { … }` | the same, taking each item apart (tuples, records, anything with `Deconstruct`) |
 | `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }`, `@switch (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |
 
 ### Components and slots
@@ -388,7 +389,7 @@ would:
   [declared event](#declared-events) it is the event's value, so `@onpick="Log(e)"` gets the string of an
   `Action<string>`; code that leaves it out, `@onpick="Log(post)"`, runs too. An event with two values needs
   the lambda. For a `Func<…>` event, what the call returns is the result.
-- **When the name `e` is already taken**, it keeps its meaning, in the whole template: a loop variable, a slot's
+- **When the name `e` is already taken**, it keeps its meaning, in the whole template: a loop variable, a variable of an `@if` condition, a slot's
   `context`, an `@ref`, a member or type in `@code` or the code-behind class, a parameter of its primary
   constructor, or a name from `using static`. Name the event in a lambda then:
   `@onkeydown="key => OnKey(key, post)"`.
@@ -693,6 +694,11 @@ How it works, and its limits:
   changes to another `Circle`, `c` still holds the first one. Use it for data that's fixed while
   the case is shown, such as a row's item.
 - A value that matches no case shows nothing.
+
+The variables of an `@if` condition are different: they always show what matches now. In
+`@if (Selected is { } item) { … } else { … }`, a new `Selected` has the block built again for the new
+`item`, as a row of an `@foreach` is; a change in the same object keeps the block. An `else` can use
+them too, as in C#. A block whose C# doesn't use them stays as long as the condition holds.
 
 ### Text bodies
 
