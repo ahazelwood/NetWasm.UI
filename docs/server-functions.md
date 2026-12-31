@@ -148,6 +148,27 @@ arguments and result. The client and the server compare it on every call, so a p
 open after a deployment gets `ContractMismatch` instead of misreading data. IDs that end in a version
 keep working.
 
+### Keep an operation for open pages
+
+A page that is open during a deployment, or an [older version you keep online](deployment.md#keep-older-versions-online),
+goes on calling the operations it was built with. To change one without breaking those pages, leave it as it is and add
+a new one with an ID of its own. Remove the old one once the older version has ended:
+
+```csharp
+[Query("weather.forecast")]            // pages from before
+Task<Forecast[]> GetForecastAsync();
+
+[Query("weather.forecast-by-city")]    // new pages
+Task<CityForecast[]> GetForecastByCityAsync(string city);
+```
+
+Where you don't keep one, the page can offer the new version:
+`catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch) { await AppVersion.CheckAsync(); }`
+sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one. To do it in one place for
+all calls, use [a client filter](#send-the-apps-version-with-each-call).
+
+### Paths
+
 `Path` is the route, relative to the app's base path. Without it, the route is `/api/fn/{id}`. A
 `{name}` segment takes the argument of that name, which must be an `int`, `long`, `bool` or `Guid`.
 Two operations can share a path when their methods differ, such as `GET` and `DELETE /api/notes/{id}`.

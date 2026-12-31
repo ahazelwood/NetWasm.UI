@@ -84,12 +84,13 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         return to;
     }
 
-    private string Versioned(string build, Action<string>? change = null)
+    private string Versioned(string build, string? previous = null, Action<string>? change = null)
     {
         var dir = Copy(build);
         change?.Invoke(dir);
+        string[] keep = previous is null ? [] : ["--previous", previous];
         var psi = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir, "--name", "1.0." + build })
+        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", dir, "--name", "1.0." + build }.Concat(keep))
         {
             psi.ArgumentList.Add(a);
         }
@@ -101,6 +102,8 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         Assert.True(node.ExitCode == 0, output + error.Result);
         return dir;
     }
+
+    private static string VersionOf(string dir) => File.ReadLines(Path.Combine(dir, "nwui.version.txt")).First()[..16];
 
     /// <summary>A visit as from a bookmark: the browser uses its cache, unlike for a reload.</summary>
     private async Task VisitAsync(string app, string path = "/")
@@ -206,6 +209,21 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await Expect(page.Locator("html[data-app=\"1\"] #page")).ToBeVisibleAsync();
         Assert.All(site.Requests.Where(r => r.Contains("/browser/", StringComparison.Ordinal)), r => Assert.StartsWith("/shop/v/", r));
         Assert.DoesNotContain(site.Missing, r => !r.EndsWith("favicon.ico", StringComparison.Ordinal));
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task A_page_that_is_open_loads_its_pieces_from_its_own_version()
+    {
+        var one = Versioned("1");
+        site.Folder = one;
+        await VisitAsync("1");
+
+        site.Folder = Versioned("2", previous: one);
+        await page.ClickAsync("#nav-user");
+        await Expect(page.Locator("#page")).ToHaveTextAsync("User 42");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-app", "1");
+        await VisitAsync("2");
         Assert.Empty(errors);
     }
 
@@ -441,6 +459,30 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await page.GotoAsync("/");
         await Task.Delay(3000);
         Assert.Equal(2, site.Requests.Count(r => r == "/"));
+    }
+
+    [Fact]
+    public async Task A_rolled_back_site_starts_the_earlier_version()
+    {
+        var one = Versioned("1");
+        var two = Versioned("2", previous: one);
+        site.Folder = two;
+        await VisitAsync("2");
+
+        var psi = new ProcessStartInfo("node");
+        foreach (var a in new[] { Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "versions.mjs"), "--dir", two, "--rollback", VersionOf(one) })
+        {
+            psi.ArgumentList.Add(a);
+        }
+
+        using (var node = Process.Start(psi)!)
+        {
+            await node.WaitForExitAsync();
+            Assert.Equal(0, node.ExitCode);
+        }
+
+        await VisitAsync("1");
+        Assert.Empty(errors);
     }
 
     [Fact]

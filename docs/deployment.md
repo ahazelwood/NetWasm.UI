@@ -464,7 +464,7 @@ location / { try_files $uri /index.html; }
 ```
 
 ```text
-# Netlify and Cloudflare Pages: a file named _headers
+# Cloudflare Pages: a file named _headers
 /*
   Cache-Control: no-cache
 /v/*
@@ -474,6 +474,19 @@ location / { try_files $uri /index.html; }
   ! Cache-Control
   Cache-Control: public, max-age=86400
 ```
+
+Cloudflare Pages sends `index.html` for a missing file. Add a file `v/404.html` to the site, with any text, and it sends that
+one with status 404 for what is missing below `v/`.
+
+```text
+# Netlify: a file named _headers. Other files get "max-age=0, must-revalidate" by themselves.
+/v/*
+  Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  Cache-Control: public, max-age=86400
+```
+
+If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on a line before it.
 
 ```json
 // Azure Static Web Apps: staticwebapp.config.json
@@ -551,12 +564,12 @@ return Div(
     …);
 ```
 
-- `UpdateRequired` is true when the running version is no longer online, which is so after every deployment for now. A
-  page or worker that isn't loaded yet may then fail.
+- `UpdateRequired` is true when the running version is no longer online, so a page or worker that isn't loaded
+  yet may fail.
 - `ReloadOr(error.Reset)` asks now, for example [when a piece fails to load](code-splitting.md#after-a-new-deployment): it
   reloads the page if another version is online, and else calls what you pass.
 - `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
-  server function answers [`ContractMismatch`](server-functions.md#handle-errors).
+  server function answers [`ContractMismatch`](server-functions.md#keep-an-operation-for-open-pages).
 - Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
 - **To reload when the user goes to another page**, put this in the root component, beside `Watch()`. The new version then
   opens the new page. What the app keeps only in memory is lost.
@@ -602,6 +615,75 @@ Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`.
 
 `Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
 server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
+
+### Keep older versions online
+
+A page that is open during a deployment may still need a lazy piece or a worker of its version. Give
+publishing the folder of the last publish, and it keeps that version beside the new one:
+
+```shell
+dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish="$PWD/out/current"
+```
+
+| Property | Default | |
+|---|---|---|
+| `NetWasmUIPreviousPublish` | | The folder of the last publish; for an ASP.NET Core server, the `client` folder in it. Use a full path: another one starts at the folder of the client's project, while `-o` starts where you run the command. If the folder doesn't exist, publishing warns. Not the folder you publish to. |
+| `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
+| `NetWasmUIKeepVersionsMax` | `10` | How many older versions stay. If you deploy so often that this is less than a day, raise it. |
+
+In CI, keep each publish as an artifact and download the last one first. In a GitHub Actions workflow `deploy.yml` that runs
+on a push to `main`:
+
+```yaml
+permissions: { contents: read, actions: read }
+concurrency: deploy      # one at a time, so each finds the publish before it
+steps:
+  - uses: actions/checkout@v4
+  - name: Get the last publish (there may be none)
+    env: { GH_TOKEN: "${{ github.token }}" }
+    # --event push: a pull request's branch can be called main too, and its files must not go online.
+    run: |
+      mkdir -p last      # for an ASP.NET Core server last/client: publishing warns about a folder that isn't there
+      id=$(gh run list --workflow deploy.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+      if [ -n "$id" ]; then gh run download "$id" --name site --dir "$PWD/last" || echo "::warning::The last publish is gone, so no older version stays."; fi
+  - run: dotnet publish MyApp -c Release -o "$PWD/site" -p:NetWasmUIPreviousPublish="$PWD/last"
+  - uses: actions/upload-artifact@v4
+    with: { name: site, path: site, retention-days: 30 }
+  # Then deploy the folder site.
+```
+
+For an ASP.NET Core server, give it `$PWD/last/client`. Whoever can read the repository can download the artifact, so it must not
+have secrets. It may not be what is online: after a rollback, or a security fix you deployed another way, publish the next one with
+`NetWasmUIKeepVersionsDays=0`, or the withdrawn version comes back as an older one.
+
+The templates' NetWasm server has the client inside it: after each publish, copy the client from the server project's
+`obj/nwui-client/Release`, which every build empties, and give the next publish that copy.
+
+Versions are removed when you publish, not by a timer. New visits always get the current version; server operations must
+[stay too](server-functions.md#keep-an-operation-for-open-pages) if an older page calls them.
+
+If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDays=0`, so the new folder doesn't
+have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
+CDN's cache: it may keep that folder for a year. Publish a server to a new or empty folder: `-o` to one you used before leaves
+the old `client/v/<version>/` there.
+
+### Go back to an earlier version
+
+A kept version can be put back without building it again:
+
+```shell
+dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=2.4.0 -p:PublishDir=out/new/
+```
+
+`nwui.version.txt` lists the versions and their names; either works here. This restores that version's pages, removes the current version and changes nothing
+if the version isn't there. Then deploy the folder, and publish the next version to another one. Pages that run the withdrawn version see `UpdateRequired`, as for a
+new version. Files that aren't versioned and the server stay as they are: roll those back yourself.
+
+The pages for this are in `v/<version>/nwui.pages/`. `MapNetWasmUI` and the templates' NetWasm server never send them. If another host protects some
+pages by their path, have it refuse `/v/*/nwui.pages/*` as well.
+
+**Data in the browser stays too.** The earlier version reads what the later one wrote to `localStorage` or IndexedDB, also when
+two tabs run two versions. So only add fields, ignore those you don't know, or use a new key when the format changes.
 
 ### Compiling
 

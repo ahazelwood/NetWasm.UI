@@ -8,7 +8,15 @@
        NetWasmUIVersionName               the name to show for the version (AppVersion.Name): 2.4.1, or 2.4.* to have it count
                                           up as for .NET assemblies. Default: the name of the folder, which stays a hash.
        NetWasmUIVersionRecovery=false     leaves out nwui.recover.js, which reloads a page from the browser's cache whose
-                                          version is no longer online. -->
+                                          version is no longer online.
+       NetWasmUIPreviousPublish           the folder of the last publish: its version stays online beside the new one. A folder
+                                          that has no version yet is fine; one that doesn't exist gives a warning. Relative
+                                          to the project's folder, so a full path is safest.
+       NetWasmUIKeepVersionsDays          how long an older version stays, from when it was replaced (default 14; 0: none).
+       NetWasmUIKeepVersionsMax           how many older versions stay (default 10).
+
+       To go back to a kept version in a published folder, without building:
+         dotnet msbuild -t:NetWasmUIRollback -p:NetWasmUIRollbackTo=<version or its name> -p:PublishDir=<the folder> -->
   <Target Name="_NwUiFindVersionsNode">
     <PropertyGroup>
       <_NwUiVersionsNode>$(NetWasmUIPrerenderNode)</_NwUiVersionsNode>
@@ -31,6 +39,9 @@
       <_NwUiVersionsArgs Condition="'$(NetWasmUIVersionName)' != ''">$(_NwUiVersionsArgs) --name &quot;$(NetWasmUIVersionName)&quot;</_NwUiVersionsArgs>
       <_NwUiVersionsArgs Condition="'$(NetWasmUIVersionRecovery)' == 'false'">$(_NwUiVersionsArgs) --no-recover</_NwUiVersionsArgs>
       <_NwUiVersionsArgs Condition="'@(NetWasmUIVersionedFile)' != ''">$(_NwUiVersionsArgs) @(NetWasmUIVersionedFile->'--include &quot;%(Identity)&quot;', ' ')</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIPreviousPublish)' != ''">$(_NwUiVersionsArgs) --previous &quot;$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(NetWasmUIPreviousPublish)').TrimEnd('\/'))&quot;</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIKeepVersionsDays)' != ''">$(_NwUiVersionsArgs) --keep-days &quot;$(NetWasmUIKeepVersionsDays)&quot;</_NwUiVersionsArgs>
+      <_NwUiVersionsArgs Condition="'$(NetWasmUIKeepVersionsMax)' != ''">$(_NwUiVersionsArgs) --keep-max &quot;$(NetWasmUIKeepVersionsMax)&quot;</_NwUiVersionsArgs>
     </PropertyGroup>
     <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; $(_NwUiVersionsArgs)"
           CustomWarningRegularExpression="^NetWasm\.UI versions warning:" CustomErrorRegularExpression="^NetWasm\.UI versions error:"
@@ -43,6 +54,13 @@
       <_NwUiVersionLines>@(_NwUiVersionLine)</_NwUiVersionLines>
       <NetWasmUIVersion>$(_NwUiVersionLines.Substring(0, 16))</NetWasmUIVersion>
     </PropertyGroup>
+  </Target>
+
+  <Target Name="NetWasmUIRollback" DependsOnTargets="_NwUiFindVersionsNode">
+    <Error Condition="'$(NetWasmUIRollbackTo)' == ''" Text="Set the version to go back to: -p:NetWasmUIRollbackTo=&lt;version&gt;. The published folder's nwui.version.txt lists them." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(NetWasmUIRollbackTo)', '^[0-9A-Za-z._+-]{1,64}\z'))" Text="NetWasmUIRollbackTo is '$(NetWasmUIRollbackTo)', which is not a version or the name of one." />
+    <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; --dir &quot;$(_NwUiVersionsDir)&quot; --rollback &quot;$(NetWasmUIRollbackTo)&quot;"
+          CustomErrorRegularExpression="^NetWasm\.UI versions error:" StandardOutputImportance="high" />
   </Target>
 
   <!-- Off, and the last publish to this folder had them on. Before the preload links, which are of the app in browser\. -->
