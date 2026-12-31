@@ -413,6 +413,8 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
   All of `browser/` moves, so a rule your host has for `/browser/*` must name `/v/*/browser/*` instead.
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
+- **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
+  were, and removes `v/` and `nwui.version.txt`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
 - **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
   that aren't there yet.
