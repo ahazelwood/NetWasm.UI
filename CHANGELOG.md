@@ -25,11 +25,21 @@ See [Compatibility and versioning](docs/compatibility.md).
   version's folder if the project lists it as `NetWasmUIVersionedFile`. `Html.Asset` does the same in C#. An app that passes
   its own modules to `open()` and uses one needs the new `nwui.assets` (docs/embedding.md). See
   [Images and other files in templates](docs/deployment.md#images-and-other-files-in-templates).
+- Templates: the warning `NWUI007` for a lower-case tag that is no HTML, SVG or MathML element, when the template can
+  use a component of that name: `<stepper>` with a `Stepper` component showed an unknown element without a word (#118).
+  A tag with a hyphen, or one that matches no component, gets no warning. A project that sets
+  `TreatWarningsAsErrors` stops building at such a tag; write the component's name as it is.
 - Templates: a component's `On…` property takes code to run, without `_ =>`:
   `<CommandItem OnSelect="@Go(station)" />`. It works for a library's components too. `@bind:after="Save(item)"`
   does the same. A call that returns a handler is still a handler.
 - Templates: code to run on an event can use the event as `e`, without `e =>`: `@onkeydown="OnKey(e, post)"`.
   A loop variable or member of your own called `e` keeps its meaning. See "Code as a handler" in docs/templates.md.
+- Templates take more of C#: `@foreach (var (key, value) in pairs)`, an index through `?` or `!`
+  (`@items?[0].Name`, which used to print the rest as text), and the variables of a condition in its
+  block, `@if (Selected is { } item) { <b>@item.Name</b> }`. That block is built again when another
+  item matches. A `@prop` default can be `[1, 2]`, a lambda or `new() { … }`, with the type of the
+  prop: `new()` used to give an empty prop. `@item?.Name` no longer gives a nullability warning; it
+  shows nothing for null, as before. A template that uses none of these compiles to the same code.
 - Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
   public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
   `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
@@ -195,12 +205,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Realtime: a connection that closes is taken out of its own groups only. The server used to look through every group on
   the node, so many connections closing at once took time that grew with the square of their number. A connection that
   joins a group while it closes, or while other code takes it out of that group, no longer keeps getting its events.
+- Keyed lists (`@foreach` with `@key`, `Each`): new rows go into the page first to last, where they used to go in last to
+  first. Chrome then spends about 1.7 ms less on inserting 10,000 table rows. The page is the same.
 
 ### Fixed
 
 - An effect that read a `Computed` whose formula threw never ran again. It now runs when a value the
   formula read changes, as after an exception in the effect's own code. A `Computed` that reads another
   one can also catch its exception on every update, not only the first time.
+- Templates: an attribute named `$`, as in `<p $>`, is an error (`NWUI001`). NetWasm.UI marks the elements it fills in
+  with it, so values and handlers after it could end up on the wrong element, without a word.
 - Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
   several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
   and a lambda no longer gives CS0201.

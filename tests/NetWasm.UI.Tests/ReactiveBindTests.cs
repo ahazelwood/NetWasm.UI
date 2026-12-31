@@ -179,32 +179,61 @@ public class ReactiveBindTests
     [InlineData("@switch (Obj) { case Signal<string> Draft /* the text */: <input @bind=\"Draft\" /> }")]
     [InlineData("@switch (Obj) { case Signal<string> Draft: <div>@if (On) { <input @bind=\"Draft\" /> }</div> }")]
     [InlineData("@foreach (var n in Names) { <div>@switch ((object)n) { case Signal<string> Draft: <input @bind=\"Draft\" /> }</div> }")]
+    [InlineData("@if (Obj is Signal<string> Draft) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@if (Obj is Signal<string> @Draft) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@if (Find(out var Draft)) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@if (Obj is not Signal<string> Draft) { <p>x</p> } else { <input @bind=\"Draft\" /> }")]
+    [InlineData("@if (Obj is Signal<string> Draft) { <div>@if (On) { <input @bind=\"Draft\" /> }</div> }")]
+    [InlineData("@if (On) { <p>x</p> } else if (Obj is Signal<string> Draft) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@foreach (var (Draft, count) in Pairs) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@foreach ((Signal<string> Draft, int count) in Pairs) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@foreach (var (count, (Draft, _)) in Nested) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@foreach (Signal<string>? Draft in Names) { <input @bind=\"Draft!\" /> }")]
     public void A_variable_of_the_template_hides_the_property_of_its_name(string markup)
     {
         var r = Compile("<div>" + markup + "<input @bind=\"Draft\" /></div>"
-            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public KeyValuePair<object, int> Pair { get; } = new(new Signal<string>(\"\"), 0); private static object Make(out Signal<string> s) => s = new(\"\"); public Item One"));
+            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public KeyValuePair<object, int> Pair { get; } = new(new Signal<string>(\"\"), 0); private static object Make(out Signal<string> s) => s = new(\"\"); private static bool Find(out Signal<string> s) { s = new(\"\"); return true; } public SignalList<(Signal<string> Text, int Count)> Pairs { get; } = new(); public SignalList<(int Count, (Signal<string> Text, int Other) Both)> Nested { get; } = new(); public Item One"));
 
         Assert.Empty(r.Template);
         Assert.Empty(r.CSharp);
-        Assert.Contains("(Draft)", r.Source);
+        Assert.Matches(@"\(Draft!?\)", r.Source);
         Assert.Contains("(DraftSignal)", r.Source);   // outside: the property's
     }
 
     // Not in scope where the bind is: the property's signal, as without the variable.
     [Theory]
-    [InlineData("@if (Obj is Signal<string> Draft) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@if (Obj is Signal<string> Draft) { <p>x</p> }<input @bind=\"Draft\" />")]
+    [InlineData("@if (On) { <input @bind=\"Draft\" /> } else if (Obj is Signal<string> Draft) { <p>x</p> }")]
+    [InlineData("@foreach (var (Draft, count) in Pairs) { <p>x</p> }<input @bind=\"Draft\" />")]
     [InlineData("@switch (Obj) { case Signal<string> Draft: <p>x</p> case null: <input @bind=\"Draft\" /> }")]
     [InlineData("@switch (Obj) { case Signal<string> Draft: <p>x</p> default: <input @bind=\"Draft\" /> }")]
     [InlineData("@foreach (var Draft in Names) { <p>x</p> }<input @bind=\"Draft\" />")]
     public void A_variable_that_is_not_in_scope_hides_nothing(string markup)
     {
         var r = Compile("<div>" + markup + "</div>"
-            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public Item One"));
+            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public SignalList<(Signal<string> Text, int Count)> Pairs { get; } = new(); public Item One"));
 
         Assert.Empty(r.Template);
         Assert.Empty(r.CSharp);
         Assert.Contains("(DraftSignal)", r.Source);
         Assert.DoesNotContain("(Draft)", r.Source);
+    }
+
+    // A reactive property of the variable: the signal behind it, as with a loop's variable.
+    [Theory]
+    [InlineData("@if (Maybe is { } item) { <input @bind=\"item.Name\" /> }", "(item.NameSignal)")]
+    [InlineData("@if (Obj is Item item) { <input type=\"checkbox\" @bind=\"item.Done\" /> }", "(item.DoneSignal)")]
+    [InlineData("@if (Obj is not Item item) { <p>x</p> } else { <Box @bind-Value=\"item.Name\" /> }", "Value=item.NameSignal")]
+    [InlineData("@if (Obj is Raw raw) { <input @bind=\"raw.Name\" /> }", "(raw.Name)")]
+    [InlineData("@foreach (var (item, count) in ItemPairs) { <input @bind=\"item.Name\" /> }", "(item.NameSignal)")]
+    public void A_property_of_a_variable_binds_its_signal(string markup, string expected)
+    {
+        var r = Compile("<div>" + markup + "</div>"
+            + Code.Replace("public Item One", "[Reactive] public partial Item? Maybe { get; set; } public SignalList<(Item Item, int Count)> ItemPairs { get; } = new(); public Item One"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains(expected, r.Source);
     }
 
     // Another alias, of a type that has a signal behind it like any other.
@@ -381,6 +410,8 @@ public class ReactiveBindTests
     [InlineData("<input @bind=\"Split\" />", "Split", true)]                 // may be marked in the C# file
     [InlineData("@foreach (var Own in Raws) { <input @bind=\"Own\" /> }", "Own", true)]
     [InlineData("@switch (One) { case { } Own: <input @bind=\"Own\" /> }", "Own", true)]
+    [InlineData("@if (One is { } Own) { <input @bind=\"Own\" /> }", "Own", true)]
+    [InlineData("@foreach (var (Own, n) in Pairs) { <input @bind=\"Own\" /> }", "Own", true)]
     public void Only_a_template_that_binds_a_reactive_name_needs_types(string markup, string names, bool expected) =>
         Assert.Equal(expected, ReactiveBinds.NeedsTypes(
             "@prop string Given;\n@inject Raw Service\n<div>" + markup + "</div>"
