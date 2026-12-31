@@ -154,7 +154,7 @@ public static class NetWasmUIWebApplicationExtensions
                 ctx.Context.Response.Headers.CacheControl =
                     ctx.Context.Response.StatusCode >= 400 ? "no-cache"
                     : IsVersioned(path) ? "public, max-age=31536000, immutable"
-                    : path == "/nwui.recover.js" ? "public, max-age=86400"
+                    : path is "/nwui.recover.js" or "/nwui.recover.js.br" ? "public, max-age=86400"   // .br: the copy publishing compressed
                     : "no-cache";
                 precompressed?.Prepare(ctx.Context);
             },
