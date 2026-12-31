@@ -2,6 +2,8 @@
 // the app's files are gone and the app, which would notice a new version, never starts. This script has no version of its
 // own, so an old copy of it works too. When one of the version's files fails to load, or the app's start fails, it asks the
 // server which version is online, and if that is another one reloads the page, once per change of version in a tab.
+// Browsers keep it for a day, so an old copy must work in the pages of later versions: it reads only its data-version and the
+// first line of nwui.version.txt.
 // Publishing drops the comment lines, so keep every comment on lines of its own.
 (function () {
   const script = document.currentScript;

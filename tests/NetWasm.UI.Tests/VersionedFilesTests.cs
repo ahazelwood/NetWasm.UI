@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 
@@ -140,7 +141,8 @@ public sealed class VersionedFilesTests : IDisposable
         // last publish put in it.
         Write("site/browser/Shop.mjs", "import './netwasm.page.mjs';");
         Write("site/browser/deployment.json", "{}");
-        Write("site/app.mjs.br", "compressed source");
+        Compress("site/app.mjs.br", app);
+        Compress("site/part.js.br", "compressed from the last version's");
         Write("site/index.html", Read("site/index.html").Replace("<div id=\"app\">", "<div id=\"app\" data-nwui-prerender><!--nwui:prerender--><p>Hi</p><!--/nwui:prerender-->")
             .Replace("</head>", $"  <!-- nwui:preload -->\n<link rel=\"modulepreload\" href=\"/v/{v}/browser/old.mjs\" />\n<!-- /nwui:preload -->\n</head>")
             .Replace("</body>", $"<!--nwui:hydrate--><script src=\"v/{v}/nwui.hydrate.js\"></script><!--/nwui:hydrate--></body>"));
@@ -149,7 +151,7 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Equal(Page, Read("site/index.html"));
         Assert.Equal(Help, Read("site/help/index.html"));
         Assert.Equal(app, Read("site/app.mjs"));
-        Assert.Equal("compressed source", Read("site/app.mjs.br"));
+        Assert.True(File.Exists(Full("site/app.mjs.br")));
         Assert.False(Directory.Exists(Full("site/v")));
         Assert.False(File.Exists(Full("site/nwui.version.txt")));
         Assert.False(File.Exists(Full("site/nwui.recover.js")));
@@ -194,6 +196,25 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.False(Directory.Exists(Full($"site/v/{v}")));
         Assert.True(File.Exists(Full("site/v/mine.txt")));
         Assert.True(File.Exists(Full("site/v/0123456789abcdef/mine.txt")));
+    }
+
+    [Fact]
+    public void A_compressed_copy_of_an_earlier_publish_is_not_used()
+    {
+        App("site");
+        Compress("site/browser/Shop.wasm.br", "an earlier one");
+        Compress("site/icon.svg.br", Read("site/icon.svg"));
+        Write("site/shape.svg.br", "not compressed");
+        var v = Publish("site");
+        Assert.False(File.Exists(Full($"site/v/{v}/browser/Shop.wasm.br")));
+        Assert.True(File.Exists(Full($"site/v/{v}/icon.svg.br")));
+        Assert.False(File.Exists(Full($"site/v/{v}/shape.svg.br")));
+
+        // Compressed after publishing, so of the script that names the version.
+        Compress("site/app.mjs.br", Read("site/app.mjs"));
+        Directory.Move(Full($"site/v/{v}/browser"), Full("site/browser"));
+        Off("site");
+        Assert.False(File.Exists(Full("site/app.mjs.br")));
     }
 
     [Fact]
@@ -449,6 +470,18 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.False(File.Exists(Full("two/only-two.html")));
         Assert.False(Directory.Exists(Full("two/v/" + two)));
         Assert.Contains($"/v/{one}/browser/Shop.mjs", Read("two/app.mjs"));
+
+        // A publish to the same folder doesn't bring the page back, which is older than the one the rollback put there.
+        Write("two/browser/deployment.json", "{}");
+        Fails("was rolled back", "--dir", Full("two"));
+        Fails("was rolled back", "--dir", Full("two"), "--off");
+        Assert.Equal([one], Lines("two"));
+        Assert.Equal(Read("one/index.html"), Read("two/index.html"));
+
+        // It can be the last publish of the next one.
+        App("three", wasm: "three");
+        Publish("three", "--previous", Full("two"));
+        Assert.StartsWith(one, Lines("three")[1]);
     }
 
     [Fact]
@@ -476,7 +509,7 @@ public sealed class VersionedFilesTests : IDisposable
         App("one");
         Write("one/app.css", "a {}");
         var one = Publish("one", "--name", "2.4.0", "--hydrate");
-        Write($"one/v/{one}/browser/Shop.wasm.br", "small");
+        Compress($"one/v/{one}/browser/Shop.wasm.br", "one");
         var page = Read("one/index.html");
         App("src");
         Write("src/app.css", "a { color: red }");
@@ -497,7 +530,7 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Equal("a { color: red }", Read($"two/v/{two}/app.css"));
         Assert.Equal("a { color: red }", Read("two/app.css"));
         Assert.False(File.Exists(Full("two/app.css.br")));      // compressed from the old one
-        Assert.Equal("small", Read($"two/v/{two}/browser/Shop.wasm.br"));
+        Assert.True(File.Exists(Full($"two/v/{two}/browser/Shop.wasm.br")));
         Assert.Equal("new", Read("two/new/photo.png"));
         Assert.Equal(Read($"one/v/{one}/nwui.hydrate.js"), Read($"two/v/{two}/nwui.hydrate.js"));
         Assert.Equal(page.Replace(one, two).Replace("2.4.0", "2.4.1"), Read("two/index.html"));
@@ -768,6 +801,12 @@ public sealed class VersionedFilesTests : IDisposable
         [.. Directory.GetFiles(Full(dir), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => f + ": " + File.ReadAllText(f))];
 
     private string Read(string path) => File.ReadAllText(Full(path));
+
+    private void Compress(string path, string text)
+    {
+        using var brotli = new BrotliStream(File.Create(Full(path)), CompressionLevel.Fastest);
+        brotli.Write(Encoding.UTF8.GetBytes(text));
+    }
 
     private string[] Lines(string dir) => File.ReadAllLines(Full(dir + "/nwui.version.txt"));
 

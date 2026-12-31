@@ -146,11 +146,15 @@ public static class NetWasmUIWebApplicationExtensions
             ContentTypeProvider = precompressed ?? (IContentTypeProvider)types,
             // Files that keep their names between builds: revalidate (cheap 304s) instead of caching stale code. A
             // version's folder (NetWasmUIVersionedFiles) is named by its contents, so its files never change. An error about one
-            // (a range or a condition that can't be met) must not be kept in its place.
+            // (a range or a condition that can't be met) must not be kept in its place. nwui.recover.js runs before the app, so
+            // asking for it again would delay every visit by a round trip, and an old copy of it works.
             OnPrepareResponse = ctx =>
             {
-                ctx.Context.Response.Headers.CacheControl = ctx.Context.Response.StatusCode < 400 && IsVersioned(ctx.Context.Request.Path.Value!)
-                    ? "public, max-age=31536000, immutable"
+                var path = ctx.Context.Request.Path.Value!;
+                ctx.Context.Response.Headers.CacheControl =
+                    ctx.Context.Response.StatusCode >= 400 ? "no-cache"
+                    : IsVersioned(path) ? "public, max-age=31536000, immutable"
+                    : path == "/nwui.recover.js" ? "public, max-age=86400"
                     : "no-cache";
                 precompressed?.Prepare(ctx.Context);
             },
