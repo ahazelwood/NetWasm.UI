@@ -8,6 +8,7 @@
 //                     [--previous <folder of the last publish> [--keep-days 14] [--keep-max 10]]
 //   node versions.mjs --dir <new folder> --previous <folder of the last publish> --files <list> [the options above]
 //   node versions.mjs --dir <published folder> --rollback <version or its name>
+//   node versions.mjs --dir <publish dir> --off      versioned files were on for the last publish there, and are off now
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
 
@@ -416,7 +417,8 @@ function publish(a, dir) {
       const to = inFolder(ref, site.urlOf(path), posix.dirname(path), p => p.startsWith("browser/"));
       return to.startsWith("v/") ? "./" + to : to;
     });
-    if (after !== before) write(join(dir, path), after);
+    // Also when it is the same as after the last publish: a compressed copy the app has of its own is back, and is of the source.
+    if (after !== before || after !== source) write(join(dir, path), after);
   }
   for (const [path, html] of pages) {
     const url = pageUrl(path);
@@ -462,6 +464,32 @@ function checkScript(path, source) {
   if (/\bimport\s*\(\s*[^"'\s]/.test(rest) || /\bimport\.meta\.url\b/.test(rest)) {
     warn(`${path} loads a file whose name is only known when it runs. If the file is the app's own, add it: <NetWasmUIVersionedFile Include="its folder" />.`);
   }
+}
+
+// Publishing copies a file only if it is newer than the one in the folder, and the scripts and pages this script wrote are
+// newer than their sources. Left as they are, they would keep starting the app of the last version.
+function turnOff(dir) {
+  if (!existsSync(join(dir, "browser", "deployment.json"))) {
+    throw new PublishError(`no app in '${join(dir, "browser")}'.`);
+  }
+  const versions = readFileSync(join(dir, LIST_FILE), "utf8").split(/\r?\n/).map(l => l.split(" ")[0]).filter(v => VERSION.test(v));
+  for (const path of filesIn(dir, generated)) {
+    if (!isScript(path) && !isPage(path)) continue;
+    const before = readFileSync(join(dir, path), "utf8");
+    // The targets that run next add the preload links and prerendered content for the new app, if they are on.
+    const after = isPage(path) ? strip(unversioned(before)).replace(PRELOAD_BLOCK, "") : unversioned(before);
+    // Not write(): a compressed copy beside the file is of its source, so it is right again.
+    if (after !== before) writeFileSync(join(dir, path), after);
+  }
+
+  // Only the folders the list names: the app may have a folder v of its own now.
+  const v = join(dir, "v");
+  for (const version of versions) removeFolder(join(v, version));
+  if (existsSync(v) && readdirSync(v).length === 0) removeFolder(v);
+  rmSync(join(dir, RECOVER_FILE), { force: true });
+  // Last: if something fails, the next publish does all of this again.
+  rmSync(join(dir, LIST_FILE), { force: true });
+  console.log("NetWasm.UI versions: versioned files are off now, so the ones of the last publish are removed.");
 }
 
 // The version: a hash of the paths and contents of the versioned files and of the page, so any change makes a new one, and
@@ -583,6 +611,7 @@ try {
   const dir = resolve(text(args.dir) || ".");
   if (args.rollback !== undefined) rollback(args, dir);
   else if (args.files !== undefined) publishFiles(args, dir);
+  else if (args.off) turnOff(dir);
   else publish(args, dir);
 } catch (e) {
   if (!(e instanceof PublishError)) throw e;
