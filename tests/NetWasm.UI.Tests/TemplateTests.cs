@@ -518,6 +518,30 @@ public partial class TemplateTests : RendererTest
 
     // ---- compiler ----
 
+    // The markup marks an element that C# fills in with a '$' attribute, so one written by hand would move the holes after it.
+    [Theory]
+    [InlineData("<div $></div>")]
+    [InlineData("<div><p $>x</p><b>@Name</b></div>")]
+    [InlineData("<div><input class=\"a\" $/></div>")]
+    [InlineData("<div><p $=\"x\">x</p></div>")]
+    [InlineData("<div><p $ = '@Name'>x</p></div>")]
+    [InlineData("<div><Foo $ /></div>")]
+    public void An_attribute_named_dollar_is_an_error_at_it(string template)
+    {
+        var result = TemplateCompiler.Compile("Page.nwui", template, null, null);
+
+        Assert.Null(result.Source);
+        Assert.Equal("NWUI001", result.Diagnostic!.Id);
+        Assert.StartsWith("'$' can't be an attribute", result.Diagnostic.Message);
+        Assert.Equal((template.IndexOf('$'), 1), (result.Diagnostic.Span.Start, result.Diagnostic.Span.Length));
+    }
+
+    [Theory]
+    [InlineData("<p title=\"$\">$ 5</p>")]
+    [InlineData("<p data-$=\"x\" $a>x</p>")]
+    public void A_dollar_sign_elsewhere_is_text(string template) =>
+        Assert.NotNull(TemplateCompiler.Compile("Page.nwui", template, null, null).Source);
+
     [Theory]
     [InlineData("<div></div><p></p>", "NWUI002", "exactly one root")]
     [InlineData("<div><span></div>", "NWUI001", "Expected '</span>'")]
