@@ -122,8 +122,6 @@ internal sealed class TestApp : IAsyncDisposable
     {
         public string Id { get; set; } = "";
 
-        public List<string> Comments { get; } = [];
-
         public async Task<(string? Event, string Data)> NextAsync(int timeoutMs = 5000)
         {
             using var timeout = new CancellationTokenSource(timeoutMs);
@@ -142,11 +140,7 @@ internal sealed class TestApp : IAsyncDisposable
                     continue;
                 }
 
-                if (line[0] == ':')
-                {
-                    Comments.Add(line);
-                }
-                else if (line.StartsWith("event: ", StringComparison.Ordinal))
+                if (line.StartsWith("event: ", StringComparison.Ordinal))
                 {
                     name = line[7..];
                 }
@@ -155,6 +149,20 @@ internal sealed class TestApp : IAsyncDisposable
                     data = line[6..];
                 }
             }
+        }
+
+        /// <summary>Waits for a heartbeat, which has to be the next thing on the stream.</summary>
+        public async Task NextHeartbeatAsync(int timeoutMs = 5000)
+        {
+            using var timeout = new CancellationTokenSource(timeoutMs);
+            string line;
+            do
+            {
+                line = await reader.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
+            }
+            while (line.Length == 0);
+
+            Assert.Equal(": hb", line);
         }
 
         /// <summary>The next event's envelope, as <c>id|payload</c> (the signature checked and dropped).</summary>
