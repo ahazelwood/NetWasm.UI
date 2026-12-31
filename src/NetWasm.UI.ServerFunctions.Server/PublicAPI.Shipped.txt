@@ -2,20 +2,20 @@
 NetWasm.UI.ServerFunctions.IServerFunctionFilter
 NetWasm.UI.ServerFunctions.IServerFunctionFilter.InvokeAsync(NetWasm.UI.ServerFunctions.ServerCallContext! context, NetWasm.UI.ServerFunctions.ServerFunctionDelegate! next) -> System.Threading.Tasks.ValueTask
 NetWasm.UI.ServerFunctions.IServerIdempotencyStore
-NetWasm.UI.ServerFunctions.IServerIdempotencyStore.CompleteAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, NetWasm.UI.ServerFunctions.ServerStoredResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.ServerFunctions.IServerIdempotencyStore.ReleaseAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.ServerFunctions.IServerIdempotencyStore.TryBeginAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, long fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<NetWasm.UI.ServerFunctions.ServerIdempotencyEntry?>
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore.CompleteAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, NetWasm.UI.ServerFunctions.ServerStoredResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore.Count.get -> int
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore.MemoryServerIdempotencyStore(System.TimeSpan? timeToLive = null, int maxEntries = 10000) -> void
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore.ReleaseAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.ServerFunctions.MemoryServerIdempotencyStore.TryBeginAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, long fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<NetWasm.UI.ServerFunctions.ServerIdempotencyEntry?>
+NetWasm.UI.ServerFunctions.IServerIdempotencyStore.CompleteAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, NetWasm.UI.ServerFunctions.ServerStoredResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.IServerIdempotencyStore.ReleaseAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.IServerIdempotencyStore.TryBeginAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, long fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<NetWasm.UI.ServerFunctions.ServerIdempotencyClaim>
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore.CompleteAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, NetWasm.UI.ServerFunctions.ServerStoredResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore.Count.get -> int
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore.InMemoryServerIdempotencyStore(System.TimeSpan? timeToLive = null, int maxEntries = 10000) -> void
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore.ReleaseAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.InMemoryServerIdempotencyStore.TryBeginAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, long fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<NetWasm.UI.ServerFunctions.ServerIdempotencyClaim>
 NetWasm.UI.ServerFunctions.ServerCallContext
 NetWasm.UI.ServerFunctions.ServerCallContext.CancellationToken.get -> System.Threading.CancellationToken
 NetWasm.UI.ServerFunctions.ServerCallContext.GetRequestHeader(string! name) -> string?
 NetWasm.UI.ServerFunctions.ServerCallContext.IsHttp.get -> bool
-NetWasm.UI.ServerFunctions.ServerCallContext.Items.get -> System.Collections.Generic.IDictionary<object!, object?>!
+NetWasm.UI.ServerFunctions.ServerCallContext.Items.get -> System.Collections.Generic.IDictionary<string!, object?>!
 NetWasm.UI.ServerFunctions.ServerCallContext.Operation.get -> NetWasm.UI.ServerFunctions.ServerOperation!
 NetWasm.UI.ServerFunctions.ServerCallContext.Result.get -> object?
 NetWasm.UI.ServerFunctions.ServerCallContext.Result.set -> void
@@ -35,6 +35,10 @@ NetWasm.UI.ServerFunctions.ServerFunctionHost.OnFailure.set -> void
 NetWasm.UI.ServerFunctions.ServerFunctionHost.Register(System.Type! contract, System.Action<NetWasm.UI.ServerFunctions.ServerServiceOptions!>! configure, NetWasm.UI.ServerFunctions.ServerOperation![]! operations, System.Func<NetWasm.UI.ServerFunctions.ServerServiceRegistration!, NetWasm.UI.ServerFunctions.ServerCallOrigin!, object!>! createGuard, System.Action<NetWasm.UI.Services!, System.Func<object!>!>! addService) -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!
 NetWasm.UI.ServerFunctions.ServerFunctionHost.ServerFunctionHost() -> void
 NetWasm.UI.ServerFunctions.ServerFunctionHost.TryHandleAsync(System.Net.Http.HttpRequestMessage! request, System.Security.Claims.ClaimsPrincipal? user = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage?>!
+NetWasm.UI.ServerFunctions.ServerIdempotencyClaim
+NetWasm.UI.ServerFunctions.ServerIdempotencyClaim.Entry.get -> NetWasm.UI.ServerFunctions.ServerIdempotencyEntry?
+NetWasm.UI.ServerFunctions.ServerIdempotencyClaim.ServerIdempotencyClaim() -> void
+NetWasm.UI.ServerFunctions.ServerIdempotencyClaim.Token.get -> string?
 NetWasm.UI.ServerFunctions.ServerIdempotencyEntry
 NetWasm.UI.ServerFunctions.ServerIdempotencyEntry.Fingerprint.get -> long
 NetWasm.UI.ServerFunctions.ServerIdempotencyEntry.Response.get -> NetWasm.UI.ServerFunctions.ServerStoredResponse?
@@ -104,4 +108,6 @@ abstract NetWasm.UI.ServerFunctions.ServerCallOrigin.User.get -> System.Security
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.Equals(object? obj) -> bool
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.GetHashCode() -> int
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.ToString() -> string!
+static NetWasm.UI.ServerFunctions.ServerIdempotencyClaim.Claimed(string! token) -> NetWasm.UI.ServerFunctions.ServerIdempotencyClaim
+static NetWasm.UI.ServerFunctions.ServerIdempotencyClaim.Existing(NetWasm.UI.ServerFunctions.ServerIdempotencyEntry! entry) -> NetWasm.UI.ServerFunctions.ServerIdempotencyClaim
 virtual NetWasm.UI.ServerFunctions.ServerFunctionDelegate.Invoke(NetWasm.UI.ServerFunctions.ServerCallContext! context) -> System.Threading.Tasks.ValueTask

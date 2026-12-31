@@ -111,6 +111,8 @@ NetWasm.UI.Dom.Renderer
 NetWasm.UI.DomEvent
 NetWasm.UI.DomEvent.Alt.get -> bool
 NetWasm.UI.DomEvent.Button.get -> int
+NetWasm.UI.DomEvent.CapsLock.get -> bool
+NetWasm.UI.DomEvent.CapsLock.init -> void
 NetWasm.UI.DomEvent.CarriesFiles.get -> bool
 NetWasm.UI.DomEvent.Checked.get -> bool
 NetWasm.UI.DomEvent.ClientX.get -> int
@@ -120,6 +122,7 @@ NetWasm.UI.DomEvent.ClipboardText.init -> void
 NetWasm.UI.DomEvent.ClipboardTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
 NetWasm.UI.DomEvent.ClipboardTypes.init -> void
 NetWasm.UI.DomEvent.Ctrl.get -> bool
+NetWasm.UI.DomEvent.CtrlOrMeta.get -> bool
 NetWasm.UI.DomEvent.DataTransferText.get -> string!
 NetWasm.UI.DomEvent.DataTransferText.init -> void
 NetWasm.UI.DomEvent.DataTransferTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -132,6 +135,8 @@ NetWasm.UI.DomEvent.Files.init -> void
 NetWasm.UI.DomEvent.FilesCut.get -> bool
 NetWasm.UI.DomEvent.Inside.get -> bool
 NetWasm.UI.DomEvent.Inside.init -> void
+NetWasm.UI.DomEvent.Is(string! key) -> bool
+NetWasm.UI.DomEvent.Is(string! key, NetWasm.UI.EventModifiers modifiers) -> bool
 NetWasm.UI.DomEvent.IsComposing.get -> bool
 NetWasm.UI.DomEvent.IsComposing.init -> void
 NetWasm.UI.DomEvent.IsPlainClick.get -> bool
@@ -154,8 +159,10 @@ NetWasm.UI.DomEvent.Repeat.get -> bool
 NetWasm.UI.DomEvent.Scroll.get -> NetWasm.UI.ScrollPosition?
 NetWasm.UI.DomEvent.Scroll.init -> void
 NetWasm.UI.DomEvent.Shift.get -> bool
+NetWasm.UI.DomEvent.TargetAttribute(string! name, string? selector = null) -> string?
 NetWasm.UI.DomEvent.TargetId.get -> int
 NetWasm.UI.DomEvent.TargetId.init -> void
+NetWasm.UI.DomEvent.TargetMatches(string! selector, NetWasm.UI.Element? within = null) -> bool
 NetWasm.UI.DomEvent.Type.get -> string!
 NetWasm.UI.DomEvent.Value.get -> string!
 NetWasm.UI.DomEvent.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -227,6 +234,7 @@ NetWasm.UI.Html
 NetWasm.UI.HydrationData
 NetWasm.UI.IContent
 NetWasm.UI.IContent.ApplyTo(NetWasm.UI.Element! parent) -> void
+NetWasm.UI.Keys
 NetWasm.UI.Lazy
 NetWasm.UI.Lazy.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Lazy!
 NetWasm.UI.LazyPage
@@ -238,6 +246,8 @@ NetWasm.UI.Listener.Listener(string! eventName, System.Action! handler, NetWasm.
 NetWasm.UI.Listener.Listener(string! eventName, System.Action! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> void
 NetWasm.UI.Listener.Listener(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None) -> void
 NetWasm.UI.Listener.Listener(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> void
+NetWasm.UI.MirrorsPropertiesAttribute
+NetWasm.UI.MirrorsPropertiesAttribute.MirrorsPropertiesAttribute() -> void
 NetWasm.UI.Model<T>
 NetWasm.UI.Model<T>.Map<TOut>(System.Func<T, TOut>! to, System.Func<TOut, T>! from) -> NetWasm.UI.Model<TOut>
 NetWasm.UI.Model<T>.Model() -> void
@@ -302,6 +312,8 @@ NetWasm.UI.Reactive.Context<T>.TryUse(out T value) -> bool
 NetWasm.UI.Reactive.Context<T>.Use() -> T
 NetWasm.UI.Reactive.Effect
 NetWasm.UI.Reactive.Effect.Effect(System.Action! action) -> void
+NetWasm.UI.Reactive.EffectAttribute
+NetWasm.UI.Reactive.EffectAttribute.EffectAttribute() -> void
 NetWasm.UI.Reactive.EventChannel
 NetWasm.UI.Reactive.EventChannel.HasSubscribers.get -> bool
 NetWasm.UI.Reactive.EventChannel<T>
@@ -377,6 +389,9 @@ NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryPeek(TKey key, out TValue 
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].get -> TValue
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].set -> void
+NetWasm.UI.Reactive.WatchAttribute
+NetWasm.UI.Reactive.WatchAttribute.Member.get -> string!
+NetWasm.UI.Reactive.WatchAttribute.WatchAttribute(string! member) -> void
 NetWasm.UI.RenderLocal<T>
 NetWasm.UI.RenderLocal<T>.RenderLocal(System.Func<T!>! create) -> void
 NetWasm.UI.RenderLocal<T>.Value.get -> T!
@@ -418,6 +433,7 @@ NetWasm.UI.Routing.QueryValues.ToArray() -> string![]!
 NetWasm.UI.Routing.QueryValues.this[int index].get -> string!
 NetWasm.UI.Routing.Route
 NetWasm.UI.Routing.Route.Children.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>?
+NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.Meta.get -> object?
 NetWasm.UI.Routing.Route.Name.get -> string?
 NetWasm.UI.Routing.Route.Pattern.get -> NetWasm.UI.Routing.RoutePattern!
@@ -425,6 +441,7 @@ NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.Render.get -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render) -> void
 NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> void
+NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.Title.get -> string?
 NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
@@ -433,6 +450,8 @@ NetWasm.UI.Routing.RouteMatch
 NetWasm.UI.Routing.RouteMatch.Params.get -> NetWasm.UI.Routing.RouteParams!
 NetWasm.UI.Routing.RouteMatch.Route.get -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.RouteOutlet
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
 NetWasm.UI.Routing.RouteOutlet.Outer.get -> NetWasm.UI.Routing.RouteOutlet?
 NetWasm.UI.Routing.RouteOutlet.Page.get -> NetWasm.UI.Node?
 NetWasm.UI.Routing.RouteOutlet.RouteOutlet() -> void
@@ -480,6 +499,7 @@ NetWasm.UI.Routing.Router.PathFor(string! name, params (string! Name, string! Va
 NetWasm.UI.Routing.Router.PathName.get -> string!
 NetWasm.UI.Routing.Router.Query.get -> NetWasm.UI.Reactive.IReadOnlySignal<NetWasm.UI.Routing.RouteQuery!>!
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
+NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
 NetWasm.UI.Routing.RouterOptions
 NetWasm.UI.Routing.RouterOptions.Announce.get -> bool
 NetWasm.UI.Routing.RouterOptions.Announce.set -> void
@@ -489,6 +509,7 @@ NetWasm.UI.Routing.RouterOptions.FocusTarget.get -> string?
 NetWasm.UI.Routing.RouterOptions.FocusTarget.set -> void
 NetWasm.UI.Routing.RouterOptions.RouterOptions() -> void
 NetWasm.UI.Routing.Routes
+NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 NetWasm.UI.Routing.Routes.Routes(System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
 NetWasm.UI.Routing.Url
 NetWasm.UI.ScrollPosition
@@ -533,13 +554,14 @@ NetWasm.UI.Template.HoleCount.get -> int
 NetWasm.UI.Template.Listen(int hole, string! eventName, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None) -> NetWasm.UI.Template!
 NetWasm.UI.Template.Listen(int hole, string! eventName, NetWasm.UI.Dom.ListenerFlags flags, string? keys) -> NetWasm.UI.Template!
 NetWasm.UI.Template.Template(string! html) -> void
+NetWasm.UI.Template.Template(string! html, string! holes) -> void
 NetWasm.UI.TemplateInstance
 NetWasm.UI.TemplateInstance.Dispose() -> void
 NetWasm.UI.TemplateInstance.Element(int hole) -> NetWasm.UI.Element!
 NetWasm.UI.TemplateInstance.Ref(int hole, out NetWasm.UI.Element! element) -> NetWasm.UI.TemplateInstance!
 NetWasm.UI.TemplateInstance.Root.get -> NetWasm.UI.Element!
 NetWasm.UI.TemplateInstance.Text(int hole, System.Func<int>! value) -> NetWasm.UI.TemplateInstance!
-NetWasm.UI.TemplateInstance.Text(int hole, System.Func<string!>! text) -> NetWasm.UI.TemplateInstance!
+NetWasm.UI.TemplateInstance.Text(int hole, System.Func<string?>! text) -> NetWasm.UI.TemplateInstance!
 NetWasm.UI.TemplateInstance.Text(int hole, int value) -> NetWasm.UI.TemplateInstance!
 NetWasm.UI.TemplateInstance.Text(int hole, string! text) -> NetWasm.UI.TemplateInstance!
 NetWasm.UI.TemplateInstance.Text<T>(int hole, System.Func<T>! value) -> NetWasm.UI.TemplateInstance!
@@ -559,8 +581,9 @@ NetWasm.UI.TemplateRuntime.BoundValue
 NetWasm.UI.TemplateRuntime.Getter
 NetWasm.UI.TemplateRuntime.SignalGetter
 NetWasm.UI.TextNode
-NetWasm.UI.TextNode.TextNode(System.Func<string!>! text) -> void
+NetWasm.UI.TextNode.TextNode(System.Func<string?>! text) -> void
 NetWasm.UI.TextNode.TextNode(string! text) -> void
+NetWasm.UI.UserTime
 abstract NetWasm.UI.Component.Build() -> NetWasm.UI.Node!
 abstract NetWasm.UI.Forms.FormField.Dirty.get -> bool
 abstract NetWasm.UI.Forms.FormField.Error.get -> string?
@@ -572,6 +595,38 @@ abstract NetWasm.UI.Forms.FormField.SetError(string? message) -> void
 abstract NetWasm.UI.Forms.FormField.Touched.get -> bool
 abstract NetWasm.UI.Fragment.Apply(NetWasm.UI.Element! parent) -> void
 abstract NetWasm.UI.Routing.RouteOutlet.GetRoutes() -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!
+const NetWasm.UI.Keys.Alt = "Alt" -> string!
+const NetWasm.UI.Keys.ArrowDown = "ArrowDown" -> string!
+const NetWasm.UI.Keys.ArrowLeft = "ArrowLeft" -> string!
+const NetWasm.UI.Keys.ArrowRight = "ArrowRight" -> string!
+const NetWasm.UI.Keys.ArrowUp = "ArrowUp" -> string!
+const NetWasm.UI.Keys.Backspace = "Backspace" -> string!
+const NetWasm.UI.Keys.ContextMenu = "ContextMenu" -> string!
+const NetWasm.UI.Keys.Control = "Control" -> string!
+const NetWasm.UI.Keys.Delete = "Delete" -> string!
+const NetWasm.UI.Keys.End = "End" -> string!
+const NetWasm.UI.Keys.Enter = "Enter" -> string!
+const NetWasm.UI.Keys.Escape = "Escape" -> string!
+const NetWasm.UI.Keys.F1 = "F1" -> string!
+const NetWasm.UI.Keys.F10 = "F10" -> string!
+const NetWasm.UI.Keys.F11 = "F11" -> string!
+const NetWasm.UI.Keys.F12 = "F12" -> string!
+const NetWasm.UI.Keys.F2 = "F2" -> string!
+const NetWasm.UI.Keys.F3 = "F3" -> string!
+const NetWasm.UI.Keys.F4 = "F4" -> string!
+const NetWasm.UI.Keys.F5 = "F5" -> string!
+const NetWasm.UI.Keys.F6 = "F6" -> string!
+const NetWasm.UI.Keys.F7 = "F7" -> string!
+const NetWasm.UI.Keys.F8 = "F8" -> string!
+const NetWasm.UI.Keys.F9 = "F9" -> string!
+const NetWasm.UI.Keys.Home = "Home" -> string!
+const NetWasm.UI.Keys.Insert = "Insert" -> string!
+const NetWasm.UI.Keys.Meta = "Meta" -> string!
+const NetWasm.UI.Keys.PageDown = "PageDown" -> string!
+const NetWasm.UI.Keys.PageUp = "PageUp" -> string!
+const NetWasm.UI.Keys.Shift = "Shift" -> string!
+const NetWasm.UI.Keys.Space = " " -> string!
+const NetWasm.UI.Keys.Tab = "Tab" -> string!
 override NetWasm.UI.Dom.Rect.Equals(object? obj) -> bool
 override NetWasm.UI.Dom.Rect.GetHashCode() -> int
 override NetWasm.UI.Forms.Field<T>.Dirty.get -> bool
@@ -707,6 +762,7 @@ static NetWasm.UI.Html.Id(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Img(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Inject<T>() -> T
 static NetWasm.UI.Html.Input(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.Label(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Lazy(string! piece, System.Func<NetWasm.UI.Node!>! body) -> NetWasm.UI.Lazy!
 static NetWasm.UI.Html.LazyPage(string! piece, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! body) -> NetWasm.UI.LazyPage!
@@ -722,14 +778,18 @@ static NetWasm.UI.Html.On(string! eventName, System.Action! handler, NetWasm.UI.
 static NetWasm.UI.Html.On(string! eventName, System.Action! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.On(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.On(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> NetWasm.UI.Listener!
+static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
 static NetWasm.UI.Html.OnBlur(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnChange(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnCleanup(System.Action! cleanup) -> void
 static NetWasm.UI.Html.OnClick(System.Action! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnClick(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnDblClick(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
+static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.OnDocument(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None, NetWasm.UI.Element? within = null) -> System.IDisposable!
 static NetWasm.UI.Html.OnDocument(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, NetWasm.UI.Element? within, string! keys) -> System.IDisposable!
+static NetWasm.UI.Html.OnFormReset(NetWasm.UI.Element! control, System.Action! handler) -> System.IDisposable!
 static NetWasm.UI.Html.OnInput(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnKeyDown(System.Action<NetWasm.UI.DomEvent>! handler) -> NetWasm.UI.Listener!
 static NetWasm.UI.Html.OnMount(System.Action! callback) -> void
@@ -751,6 +811,7 @@ static NetWasm.UI.Html.Provide(NetWasm.UI.Services! services, System.Func<NetWas
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, T value) -> void
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, T value, System.Func<NetWasm.UI.Node!>! render) -> NetWasm.UI.Node!
+static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render) -> NetWasm.UI.Routing.Route!
@@ -777,7 +838,7 @@ static NetWasm.UI.Html.SvgEl(string! tag, params NetWasm.UI.Content[]! content) 
 static NetWasm.UI.Html.Table(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Tbody(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Td(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
-static NetWasm.UI.Html.Text(System.Func<string!>! text) -> NetWasm.UI.TextNode!
+static NetWasm.UI.Html.Text(System.Func<string?>! text) -> NetWasm.UI.TextNode!
 static NetWasm.UI.Html.Text(string! text) -> NetWasm.UI.TextNode!
 static NetWasm.UI.Html.Text<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal) -> NetWasm.UI.TextNode!
 static NetWasm.UI.Html.Text<T>(System.Func<T>! value) -> NetWasm.UI.TextNode!
@@ -795,6 +856,10 @@ static NetWasm.UI.Html.UseId(string! prefix = "nw") -> string!
 static NetWasm.UI.Html.Value(System.Func<string!>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Value(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Viewport() -> NetWasm.UI.Dom.Rect
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! changed) -> System.IDisposable!
+static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
 static NetWasm.UI.Html.When(System.Func<bool>! condition, System.Func<NetWasm.UI.Node!>! render, System.Func<NetWasm.UI.Node!>? otherwise = null) -> NetWasm.UI.Show!
 static NetWasm.UI.HydrationData.IsServerRendering.get -> bool
 static NetWasm.UI.HydrationData.Record(string! key, string! value) -> void
@@ -832,9 +897,16 @@ static NetWasm.UI.ScrollPosition.operator !=(NetWasm.UI.ScrollPosition left, Net
 static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
 static NetWasm.UI.Template.CanListen(string! eventName) -> bool
 static NetWasm.UI.Template.Svg(string! html) -> NetWasm.UI.Template!
+static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
 static NetWasm.UI.TemplateRuntime.After(System.Action! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.After(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Action! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Action!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Delegate!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Func<System.Threading.Tasks.Task!>!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.AnimatedChain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.AnimatedMatch(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Assign<T>(System.Func<T>! get, System.Action<T>! set) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.AttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
@@ -931,12 +1003,21 @@ static NetWasm.UI.TemplateRuntime.Each<T, TKey>(System.Func<System.Collections.G
 static NetWasm.UI.TemplateRuntime.Each<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>!>! items, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, T>!
 static NetWasm.UI.TemplateRuntime.Each<T>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, T>!
 static NetWasm.UI.TemplateRuntime.Getter.Of<T>(System.Func<T>! getter) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.Handler(System.Action<NetWasm.UI.DomEvent>! run) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<NetWasm.UI.DomEvent, System.Delegate!>! make) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler<T, TResult>(System.Func<T, TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Action<T>! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<T, System.Delegate!>! make, System.Action<T>? of) -> System.Action<T>!
 static NetWasm.UI.TemplateRuntime.Invoke(System.Action! handler, NetWasm.UI.DomEvent e) -> void
 static NetWasm.UI.TemplateRuntime.Invoke(System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.DomEvent e) -> void
+static NetWasm.UI.TemplateRuntime.IsKey(string! keys, NetWasm.UI.DomEvent e) -> bool
+static NetWasm.UI.TemplateRuntime.Match(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.ModelAttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Model<T> model) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.OnKeys(string! keys, System.Action! handler) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.OnKeys(string! keys, System.Action<NetWasm.UI.DomEvent>! handler) -> System.Action<NetWasm.UI.DomEvent>!
 static NetWasm.UI.TemplateRuntime.Render(NetWasm.UI.Content content) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Render<T>(NetWasm.UI.Slot<T>? slot, T arg) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.RenderOr(NetWasm.UI.Fragment? slot, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
@@ -950,6 +1031,10 @@ static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Reac
 static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string? baseClass, string? baseStyle) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Str<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.With<T>(T! component, System.Action<T!>! init) -> T!
+static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Today.get -> System.DateTime
 static readonly NetWasm.UI.Routing.QueryValues.Empty -> NetWasm.UI.Routing.QueryValues
 static readonly NetWasm.UI.Routing.RouteParams.Empty -> NetWasm.UI.Routing.RouteParams!
 static readonly NetWasm.UI.Routing.RouteQuery.Empty -> NetWasm.UI.Routing.RouteQuery!
@@ -1065,3 +1150,4 @@ static NetWasm.UI.TemplateRuntime.Run<TResult>(System.Func<TResult>! run, System
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
+virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool

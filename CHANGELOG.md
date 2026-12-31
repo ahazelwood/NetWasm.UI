@@ -19,6 +19,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
 - `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 10 versions by default), and
   the `NetWasmUIRollback` target puts one of them back.
+
+## [0.25.0] - 2026-12-31
+
+### Added
+
 - Templates: the warning `NWUI007` for a lower-case tag that is no HTML, SVG or MathML element, when the template can
   use a component of that name: `<stepper>` with a `Stepper` component showed an unknown element without a word (#118).
   A tag with a hyphen, or one that matches no component, gets no warning. A project that sets
@@ -123,7 +128,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
-
 - Keys by name: `Keys.Enter`, `Keys.Space`, `Keys.ArrowDown` and the others are constants for
   `e.Key`. `e.Is("k")` compares a key, a character in either case; `e.Is(Keys.Enter,
   EventModifiers.Ctrl)` wants exactly those modifiers; `e.CtrlOrMeta` is Ctrl, or Cmd on a Mac. In
