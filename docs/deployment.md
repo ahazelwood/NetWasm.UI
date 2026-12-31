@@ -537,6 +537,17 @@ return Div(
 - `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
   server function answers [`ContractMismatch`](server-functions.md#handle-errors).
 - Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
+- **To reload when the user goes to another page**, put this in the root component, beside `Watch()`. The new version then
+  opens the new page. What the app keeps only in memory is lost.
+
+  ```csharp
+  var page = new Computed<string>(() => Router.Current!.PathName);     // doesn't change with the query
+  new Effect(() =>
+  {
+      _ = page.Value;
+      AppVersion.TryAutoReload();      // only if a check found another version
+  });
+  ```
 - A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
   the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
 
