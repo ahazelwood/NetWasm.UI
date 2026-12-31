@@ -101,6 +101,8 @@ app.Mount<AppRoot>("#app");
 Here `errorMessage` is a `Signal<string?>` that the app shows, for example in a banner.
 
 - `OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous handler.
+- To send errors to a server, add [the app's version](deployment.md#name-your-versions), `AppVersion.Name`: a page can stay
+  open for days after a deployment.
 - An `OnError` that throws while effects re-run does not cut the update short: the other effects
   still run, the DOM gets the changes, and then the first exception that escaped an effect comes out.
 - Without a hook, the first unhandled error is rethrown after the update has been flushed to the
