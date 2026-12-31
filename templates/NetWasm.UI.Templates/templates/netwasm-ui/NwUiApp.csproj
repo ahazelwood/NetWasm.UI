@@ -13,12 +13,6 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
-  <!-- A release puts the files the page loads into v/<version>/, so a deployment never mixes with old files in a browser's
-       cache: https://github.com/matengo/NetWasm.UI/blob/main/docs/deployment.md#versioned-files
-       To tell a page that is open about a new version, put a <VersionNotice /> in the root component. -->
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
-  </PropertyGroup>
   <ItemGroup>
     <!-- Brings NetWasm.UI, the .nwui template compiler and the nwui.dom browser module. -->
     <PackageReference Include="NwUi.Browser" Version="0.25.0" />
