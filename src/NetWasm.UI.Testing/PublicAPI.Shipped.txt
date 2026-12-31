@@ -31,9 +31,12 @@ NetWasm.UI.Testing.TestRenderer.Focused.get -> NetWasm.UI.Testing.TestElement?
 NetWasm.UI.Testing.TestRenderer.Html.get -> string!
 NetWasm.UI.Testing.TestRenderer.Input(NetWasm.UI.Testing.TestElement! element, string! value) -> void
 NetWasm.UI.Testing.TestRenderer.KeyDown(NetWasm.UI.Testing.TestElement! element, string! key, NetWasm.UI.EventModifiers modifiers = NetWasm.UI.EventModifiers.None) -> void
+NetWasm.UI.Testing.TestRenderer.ResetForm(NetWasm.UI.Testing.TestElement! form) -> void
 NetWasm.UI.Testing.TestRenderer.Scroll(NetWasm.UI.Testing.TestElement! element, double left, double top, double scrollHeight = 0) -> void
 NetWasm.UI.Testing.TestRenderer.ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0) -> void
 NetWasm.UI.Testing.TestRenderer.SetRect(NetWasm.UI.Testing.TestElement! element, NetWasm.UI.Dom.Rect rect) -> void
+NetWasm.UI.Testing.TestRenderer.TimeZone.get -> System.TimeZoneInfo!
+NetWasm.UI.Testing.TestRenderer.TimeZone.set -> void
 NetWasm.UI.Testing.TestRenderer.Viewport.get -> NetWasm.UI.Dom.Rect
 NetWasm.UI.Testing.TestRenderer.Viewport.set -> void
 NetWasm.UI.Testing.TestRenderer.WindowScrollLeft.get -> double
@@ -48,3 +51,4 @@ NetWasm.UI.Testing.TestElement.TextSelection.get -> NetWasm.UI.SelectionRange?
 NetWasm.UI.Testing.TestRenderer.PointerCapture(int pointerId) -> NetWasm.UI.Testing.TestElement?
 NetWasm.UI.Testing.TestRenderer.Select(NetWasm.UI.Testing.TestElement! element, int start, int end, bool backward = false) -> void
 NetWasm.UI.Testing.TestRenderer.SelectText(NetWasm.UI.Testing.TestElement! element, int start, int end, bool backward = false) -> void
+static NetWasm.UI.Testing.TestRenderer.RenderIn(System.TimeZoneInfo! timeZone, NetWasm.UI.Component! root, NetWasm.UI.Services? services = null) -> NetWasm.UI.Testing.TestRenderer!
