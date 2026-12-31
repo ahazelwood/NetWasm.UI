@@ -17,10 +17,12 @@ public sealed class AppRoot : Component
 {
     protected override Node Build()
     {
-        AppVersion.Watch();
         return Div(
-            When(() => AppVersion.UpdateAvailable.Value, () =>
-                P(Id("new-version"), "A new version is online. ", Button(Id("reload"), "Reload", OnClick(AppVersion.Reload)))),
+            new VersionNotice
+            {
+                Attributes = [Id("new-version")],
+                ChildContent = new Slot(() => ["A new version is online. ", Button(Id("reload"), "Reload", OnClick(AppVersion.Reload))]),
+            },
             P(Id("version"), "Version " + (AppVersion.Name ?? "development")),
             Nav(
                 NavLink("/", "active", Id("nav-home"), "Home"),

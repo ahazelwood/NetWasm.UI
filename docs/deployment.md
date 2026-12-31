@@ -583,7 +583,59 @@ an app without versioned files give the plain address, `/images/logo.svg`. For a
 
 ### Tell the user about a new version
 
-A page that stays open keeps running its version. `AppVersion` tells it that another one is online:
+A page that stays open keeps running its version. Put a `<VersionNotice />` in the root component, and it says so once
+another one is online, with a button that reloads the page:
+
+```razor
+<VersionNotice />
+```
+
+To write the message yourself, give it content. `Required` is optional: a message for when the running version is no longer
+online, so parts of the app may fail to load.
+
+```razor
+<VersionNotice class="toast" Interval="@TimeSpan.FromMinutes(10)">
+    <strong>We've made some improvements.</strong>
+    <button @onclick="AppVersion.Reload">Update now</button>
+    <template slot="Required">
+        <p>This version has ended. <button @onclick="AppVersion.Reload">Update</button></p>
+    </template>
+</VersionNotice>
+```
+
+- It checks when the page is seen again, and every hour meanwhile. `Interval` changes the hour.
+- **A "Later" button** hides the notice until the page is loaded again, or until its version has ended:
+
+```razor
+<VersionNotice hidden="@(later.Value && !AppVersion.UpdateRequired.Value)">
+    A new version is online.
+    <button @onclick="AppVersion.Reload">Reload</button>
+    <button @onclick="() => later.Value = true">Later</button>
+</VersionNotice>
+
+@code {
+    private readonly Signal<bool> later = new(false);
+}
+```
+
+- The message is in a `<div class="nwui-version-notice">`, which gets the tag's `class`, `id` and other attributes too. It has
+  no style of its own. For a bar at the bottom of the window, as Blazor's error message:
+
+```css
+.nwui-version-notice {
+    position: fixed;
+    inset: auto 0 0;
+    padding: 0.75rem 1.25rem;
+    background: lightyellow;
+    color: black;
+    box-shadow: 0 -1px 2px rgb(0 0 0 / 20%);
+}
+```
+
+- Screen readers read the message when it appears.
+- Every message is your own content, so it can be in the user's language. The default one is in English.
+
+For full control, use `AppVersion`, which the notice is made of:
 
 ```csharp
 AppVersion.Watch();     // when the page is seen again; Watch(TimeSpan.FromMinutes(10)) also asks meanwhile

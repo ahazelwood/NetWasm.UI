@@ -15,6 +15,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `AppVersion` tells an open page that another version is online (`Watch`, `UpdateAvailable`, `UpdateRequired`,
   `CheckAsync`, `Reload`, `ReloadOr`, `TryAutoReload`), and `TestRenderer.DeployNewVersion` tests that. An app that passes its own modules
   to `open()` and uses it needs the new `nwui.version` (docs/embedding.md).
+- `<VersionNotice />` shows a message with a reload button once another version is online, or the content you give it.
 - `AppVersion.Name` is the running version's name, to show on a page: a hash, or your own.
   `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
 - `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 10 versions by default), and
