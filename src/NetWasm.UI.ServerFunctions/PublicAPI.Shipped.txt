@@ -149,19 +149,24 @@ NetWasm.UI.ServerFunctions.ServerOperation
 NetWasm.UI.ServerFunctions.ServerOperation.HasBody.get -> bool
 NetWasm.UI.ServerFunctions.ServerOperation.Id.get -> string!
 NetWasm.UI.ServerFunctions.ServerOperation.Idempotent.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.Idempotent.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation.Invalidates.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.ServerFunctions.ServerOperation.Invalidates.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation.IsQuery.get -> bool
 NetWasm.UI.ServerFunctions.ServerOperation.IsStream.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.IsStream.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation.Method.get -> NetWasm.UI.ServerFunctions.ServerMethod
 NetWasm.UI.ServerFunctions.ServerOperation.Parameters.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.ServerParameter!>!
 NetWasm.UI.ServerFunctions.ServerOperation.Retries.get -> int?
+NetWasm.UI.ServerFunctions.ServerOperation.Retries.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation.Route.get -> string!
 NetWasm.UI.ServerFunctions.ServerOperation.Signature.get -> string!
 NetWasm.UI.ServerFunctions.ServerOperation.Transfer.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.Transfer.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation<TResult>
 NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultNullable.get -> bool
-NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries = -1) -> void
-NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries, bool stream) -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultNullable.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters) -> void
 NetWasm.UI.ServerFunctions.ServerParameter
 NetWasm.UI.ServerFunctions.ServerParameter.InBody.get -> bool
 NetWasm.UI.ServerFunctions.ServerParameter.InPath.get -> bool

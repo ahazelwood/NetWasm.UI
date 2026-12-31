@@ -120,7 +120,7 @@ Target `netstandard2.1` for a library with components or `.nwui` templates. `NwU
     <RootNamespace>MyComponents</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NwUi" Version="0.24.0" />
+    <PackageReference Include="NwUi" Version="0.25.0" />
   </ItemGroup>
 </Project>
 ```
@@ -235,13 +235,13 @@ Set at least these properties in the project file, then run `dotnet pack -c Rele
   so apps that use the library through another package get the props too (a block tag listed
   there, say). A library that packs its own `buildTransitive/MyUi.props` keeps it instead.
 
-**Choose a version range for `NwUi`.** NetWasm.UI is 0.x, so a minor release (0.24 to 0.25) may
-change APIs. A `PackageReference` with `Version="0.24.0"` means "0.24.0 or later", so an app that
+**Choose a version range for `NwUi`.** NetWasm.UI is 0.x, so a minor release (0.25 to 0.26) may
+change APIs. A `PackageReference` with `Version="0.25.0"` means "0.25.0 or later", so an app that
 moves to a newer `NwUi` gets your library built against the older one. Either:
 
 - release a version of your library for each `NwUi` minor version and say in its README which one
   it needs, or
-- cap the range, `Version="[0.24.0, 0.25.0)"`, so NuGet reports a conflict instead of a build or
+- cap the range, `Version="[0.25.0, 0.26.0)"`, so NuGet reports a conflict instead of a build or
   runtime error when the versions do not match.
 
 **Version your own library.** Change your major version when you rename or remove a public prop,

@@ -1,14 +1,1 @@
 #nullable enable
-NetWasm.UI.Realtime.RedisRealtimeBus
-NetWasm.UI.Realtime.RedisRealtimeBus.Dispose() -> void
-NetWasm.UI.Realtime.RedisRealtimeBus.DisposeAsync() -> System.Threading.Tasks.ValueTask
-NetWasm.UI.Realtime.RedisRealtimeBus.PublishAsync(NetWasm.UI.Realtime.RealtimeMessage! message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.Realtime.RedisRealtimeBus.RedisRealtimeBus(StackExchange.Redis.IConnectionMultiplexer! connection, NetWasm.UI.Realtime.RedisRealtimeOptions? options = null) -> void
-NetWasm.UI.Realtime.RedisRealtimeBus.SubscribeAsync(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler, System.Action! missed, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.IAsyncDisposable!>
-NetWasm.UI.Realtime.RedisRealtimeOptions
-NetWasm.UI.Realtime.RedisRealtimeOptions.ChannelPrefix.get -> string!
-NetWasm.UI.Realtime.RedisRealtimeOptions.ChannelPrefix.set -> void
-NetWasm.UI.Realtime.RedisRealtimeOptions.RedisRealtimeOptions() -> void
-NetWasm.UI.Realtime.RedisRealtimeServerOptionsExtensions
-static NetWasm.UI.Realtime.RedisRealtimeServerOptionsExtensions.UseRedis(this NetWasm.UI.Realtime.RealtimeServerOptions! options, System.Action<NetWasm.UI.Realtime.RedisRealtimeOptions!>? configure = null) -> NetWasm.UI.Realtime.RealtimeServerOptions!
-static NetWasm.UI.Realtime.RedisRealtimeServerOptionsExtensions.UseRedis(this NetWasm.UI.Realtime.RealtimeServerOptions! options, string! configuration, System.Action<NetWasm.UI.Realtime.RedisRealtimeOptions!>? configure = null) -> NetWasm.UI.Realtime.RealtimeServerOptions!
