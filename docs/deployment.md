@@ -83,6 +83,10 @@ request started in parentheses:
 | Broadband: 40 ms RTT, 20 Mbit/s | 703 ms (Wasm at 550 ms) | **315 ms** (Wasm at 61 ms) |
 | 4G: 80 ms RTT, 9 Mbit/s, CPU ×2 | 1,187 ms (Wasm at 903 ms) | **558 ms** (Wasm at 108 ms) |
 
+Safari doesn't use the files preloaded with `as="fetch"`, among them the Wasm, and may download them twice
+([a WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=236009)). It then also warns that they weren't used. The app works
+all the same. If most of your visitors use Safari, measure with `NetWasmUIPreload` set to `false`.
+
 The higher the latency, the bigger the gain, because each import level costs one round-trip. Once
 the waterfall is gone, the download size is the limit, so serve Brotli (see [Hosting](#hosting)).
 
