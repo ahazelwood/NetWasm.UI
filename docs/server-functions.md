@@ -164,7 +164,8 @@ Task<CityForecast[]> GetForecastByCityAsync(string city);
 
 Where you don't keep one, the page can offer the new version:
 `catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch) { await AppVersion.CheckAsync(); }`
-sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one.
+sets [`AppVersion.UpdateAvailable`](deployment.md#tell-the-user-about-a-new-version) if there is one. To do it in one place for
+all calls, use [a client filter](#send-the-apps-version-with-each-call).
 
 ### Paths
 
