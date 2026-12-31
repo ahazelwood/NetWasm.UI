@@ -43,3 +43,6 @@ public partial class DocsOnly : global::NetWasm.UI.Component
 
 #line default
 }
+#line (1,2)-(1,5) "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/DocsOnly.nwui"
+//NWUI007:docs
+#line default

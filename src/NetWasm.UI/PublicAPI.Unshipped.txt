@@ -78,6 +78,14 @@ static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! chan
 static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
+static NetWasm.UI.TemplateRuntime.AnimatedMatch(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.Match(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+*REMOVED*NetWasm.UI.TemplateInstance.Text(int hole, System.Func<string!>! text) -> NetWasm.UI.TemplateInstance!
+NetWasm.UI.TemplateInstance.Text(int hole, System.Func<string?>! text) -> NetWasm.UI.TemplateInstance!
+*REMOVED*NetWasm.UI.TextNode.TextNode(System.Func<string!>! text) -> void
+NetWasm.UI.TextNode.TextNode(System.Func<string?>! text) -> void
+*REMOVED*static NetWasm.UI.Html.Text(System.Func<string!>! text) -> NetWasm.UI.TextNode!
+static NetWasm.UI.Html.Text(System.Func<string?>! text) -> NetWasm.UI.TextNode!
 NetWasm.UI.UserTime
 static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTimeOffset
 static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
