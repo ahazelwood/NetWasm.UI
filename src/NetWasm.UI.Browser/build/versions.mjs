@@ -567,14 +567,22 @@ function publishFiles(a, dir) {
   const list = readList(previous);
   if (list === null) throw new PublishError(`'${previous}' has no ${LIST_FILE}, so it isn't an app published with versioned files.`);
   if (existsSync(dir) && readdirSync(dir).length > 0) throw new PublishError(`the publish folder '${dir}' is not empty. Use a new one.`);
-  const files = [];
+  // By place, so a file listed twice is put there once. One without a place is part of the app's JavaScript.
+  const files = new Map();
+  const published = statSync(join(previous, LIST_FILE)).mtimeMs;
+  const modules = [];
   for (const line of readFileSync(a.files, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const at = line.indexOf("|");
     if (at < 0) continue;
+    if (at === line.length - 1) {
+      const module = line.slice(0, at);
+      if (existsSync(module) && statSync(module).mtimeMs > published) modules.push(basename(module));
+      continue;
+    }
     const to = posix.normalize(line.slice(at + 1).replace(/\\/g, "/"));
     if (to.startsWith("../") || resolve(dir, to) === resolve(to)) throw new PublishError(`'${to}' is outside the publish folder.`);
     if (to.startsWith("v/") && to !== "v/" + NOT_FOUND) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
-    if (!to.startsWith("browser/") && (!isPage(to) || to === "v/" + NOT_FOUND)) files.push({ from: line.slice(0, at), to });
+    if (!to.startsWith("browser/") && (!isPage(to) || to === "v/" + NOT_FOUND)) files.set(to, line.slice(0, at));
   }
 
   const current = join(previous, "v", list.current);
@@ -584,7 +592,7 @@ function publishFiles(a, dir) {
     if (existsSync(join(versions, NOT_FOUND))) copyFolder(versions, join(dir, "v"), from => basename(from) !== NOT_FOUND);
     copyFolder(join(current, "browser"), join(dir, "browser"));
     const changed = [];
-    for (const { from, to } of files) {
+    for (const [to, from] of files) {
       const file = join(dir, to);
       const now = readFileSync(from);
       if (existsSync(file)) {
@@ -599,6 +607,7 @@ function publishFiles(a, dir) {
     const hydrate = join(current, HYDRATE_FILE);
     publish({ ...a, from: list.current, hydrate: false, hydrateScript: existsSync(hydrate) ? readFileSync(hydrate, "utf8") : "" }, dir);
     console.log(changed.length === 0 ? "NetWasm.UI versions: no file changed." : `NetWasm.UI versions: changed ${changed.join(", ")}.`);
+    if (modules.length > 0) warn(`${modules.join(", ")} changed after the last publish. The app's JavaScript modules are part of the app, so that needs a normal publish.`);
   } catch (e) {
     // It was empty or not there, so all of it is from this run.
     removeFolder(dir);

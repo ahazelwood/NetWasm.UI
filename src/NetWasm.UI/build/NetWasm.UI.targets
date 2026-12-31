@@ -205,6 +205,19 @@
       <NetWasmSiteFile Include="@(NwUiResolvedAsset)" Condition="'%(NwUiResolvedAsset.Module)' == ''" SitePath="%(NwUiResolvedAsset.SitePath)" />
     </ItemGroup>
   </Target>
+
+  <!-- For NetWasmUIPublishFiles (NwUi.Browser), which compiles nothing: the app's own assets, also those a package makes
+       from its stylesheets (NwUiPrepareAssets). A library's need the library's build, so they wait for a normal publish. -->
+  <PropertyGroup>
+    <NetWasmUIPublishFilesDependsOn>$(NetWasmUIPublishFilesDependsOn);_NwUiOwnAssetSiteFiles</NetWasmUIPublishFilesDependsOn>
+  </PropertyGroup>
+  <Target Name="_NwUiOwnAssetSiteFiles" DependsOnTargets="GetNwUiAssets">
+    <ItemGroup>
+      <NetWasmSiteFile Include="@(_NwUiOwnAsset)" Condition="'%(_NwUiOwnAsset.Module)' == ''" SitePath="_content/%(_NwUiOwnAsset.Package)/%(_NwUiOwnAsset.AssetPath)" />
+      <NetWasmJavaScriptModule Include="@(_NwUiOwnAsset)" Condition="'%(_NwUiOwnAsset.Module)' != ''" Module="%(_NwUiOwnAsset.Module)" />
+    </ItemGroup>
+  </Target>
+
   <!-- NetWasmUIUseSystemUtf8=true: NetWasm.UI reads and writes UTF-8 with Encoding.UTF8 instead of its own Utf8 class, for
        an app that ships Encoding.UTF8 anyway or decodes long non-ASCII text. The compiler folds the switch, so the
        module carries one of the two. Unset, the library's ILLink.Substitutions.xml keeps Utf8. -->
