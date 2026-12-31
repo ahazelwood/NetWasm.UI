@@ -303,8 +303,10 @@ var files = new StaticFileOptions
     ContentTypeProvider = types,
     // See "Caching" below.
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
-        file.Context.Response.StatusCode < 400 && file.Context.Request.Path.StartsWithSegments("/v")
-            ? "public, max-age=31536000, immutable" : "no-cache",
+        file.Context.Response.StatusCode >= 400 ? "no-cache"
+        : file.Context.Request.Path.StartsWithSegments("/v") ? "public, max-age=31536000, immutable"
+        : file.Context.Request.Path == "/nwui.recover.js" ? "public, max-age=86400"
+        : "no-cache",
 };
 app.UseResponseCompression();
 app.UseDefaultFiles();
@@ -395,6 +397,7 @@ Publish with [versioned files](#versioned-files), and send these headers:
 | Path | `Cache-Control` |
 |---|---|
 | `/v/…` | `public, max-age=31536000, immutable` |
+| `/nwui.recover.js` | `public, max-age=86400`: it runs before the app, and an old copy works |
 | Everything else, above all the pages and `nwui.version.txt` | `no-cache` (with an ETag or `Last-Modified` for cheap 304s) |
 
 Without versioned files, send `no-cache` for everything. The app's own files then have **stable names**
@@ -452,6 +455,7 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 map $uri $nwui_cache {   # beside the server block
   default "no-cache";
   "~^/v/[0-9a-f]{16}/" "public, max-age=31536000, immutable";
+  "/nwui.recover.js" "public, max-age=86400";
 }
 # In the server block, beside your security headers: a location with an add_header of its own loses all of those.
 add_header Cache-Control $nwui_cache;
@@ -466,6 +470,9 @@ location / { try_files $uri /index.html; }
 /v/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 ```
 
 Cloudflare Pages sends `index.html` for a missing file. Add a file `v/404.html` to the site, with any text, and it sends that
@@ -482,7 +489,10 @@ If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on 
 ```json
 // Azure Static Web Apps: staticwebapp.config.json
 {
-  "routes": [{ "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } }],
+  "routes": [
+    { "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/nwui.recover.js", "headers": { "Cache-Control": "public, max-age=86400" } }
+  ],
   "navigationFallback": { "rewrite": "/index.html", "exclude": ["/v/*"] },
   "globalHeaders": { "Cache-Control": "no-cache" }
 }
@@ -516,6 +526,11 @@ If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on 
       <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" /></staticContent>
     </system.webServer>
   </location>
+  <location path="nwui.recover.js">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="1.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
 </configuration>
 ```
 
@@ -523,7 +538,8 @@ If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on 
 # Amazon S3, where each file gets its header when it is uploaded
 aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
 # cp and not sync, which skips a page of the same size that isn't newer than the one online.
-aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --exclude nwui.recover.js --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include nwui.recover.js --cache-control "public, max-age=86400"
 aws s3 cp out s3://BUCKET --recursive --exclude "*" --include "*.html" --exclude "v/*" --cache-control no-cache
 aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
 ```

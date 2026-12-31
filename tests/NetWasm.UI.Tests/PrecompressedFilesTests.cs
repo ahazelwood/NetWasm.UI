@@ -31,6 +31,10 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(folder, Versioned[1..], "app.mjs"), Script);
         Compress(Versioned[1..] + "app.mjs.br", Script);
         File.WriteAllText(Path.Combine(folder, Versioned[1..], "nwui.pages", "index.html.nwuipage"), "a page");
+        File.WriteAllText(Path.Combine(folder, "nwui.recover.js"), Script);
+        Compress("nwui.recover.js.br", Script);
+        File.WriteAllText(Path.Combine(folder, "browser", "nwui.recover.js"), Script);
+        File.WriteAllText(Path.Combine(folder, "nwui.version.txt"), "0123456789abcdef");
         Compress("stray.txt.br", "no file of this name without .br");
         File.WriteAllText(Path.Combine(folder, "changed.mjs"), Script);
         Compress("changed.mjs.br", Script.Replace("text", "old!", StringComparison.Ordinal));
@@ -145,11 +149,28 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
-    [InlineData("If-Match", "\"other\"", HttpStatusCode.PreconditionFailed)]
-    public async Task An_error_about_a_versioned_file_is_not_kept(string header, string value, HttpStatusCode status)
+    [InlineData("br")]
+    [InlineData(null)]
+    public async Task The_script_that_recovers_an_old_page_is_kept_for_a_day_and_no_other_file_beside_it(string? accept)
     {
-        using var response = await Get(Versioned + "app.mjs", null, r => r.Headers.TryAddWithoutValidation(header, value));
+        using var script = await Get("/nwui.recover.js", accept);
+        Assert.Equal("public, max-age=86400", script.Headers.CacheControl!.ToString());
+
+        foreach (var path in new[] { "/", "/index.html", "/plain.mjs", "/nwui.version.txt", "/browser/nwui.recover.js" })
+        {
+            using var other = await Get(path, accept);
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+            Assert.True(other.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null }, path);
+        }
+    }
+
+    [Theory]
+    [InlineData(Versioned + "app.mjs", "Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    [InlineData(Versioned + "app.mjs", "If-Match", "\"other\"", HttpStatusCode.PreconditionFailed)]
+    [InlineData("/nwui.recover.js", "Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    public async Task An_error_about_a_file_browsers_keep_is_not_kept(string path, string header, string value, HttpStatusCode status)
+    {
+        using var response = await Get(path, null, r => r.Headers.TryAddWithoutValidation(header, value));
         Assert.Equal(status, response.StatusCode);
         Assert.True(response.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null });
     }

@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from "./pages.mjs";
 
 const VERSION = /^[0-9a-f]{16}$/;
@@ -76,6 +77,20 @@ function write(file, content) {
   writeFileSync(file, content);
   // Compressed copies of what the file was before.
   for (const extension of [".br", ".gz"]) rmSync(file + extension, { force: true });
+}
+
+// A step after publishing may have compressed the files of an earlier publish in this folder. A host would send such a copy
+// in place of the file, and browsers keep it as long as the file.
+function dropStaleCopies(dir, paths) {
+  for (const path of paths) {
+    for (const [extension, unpack] of [[".br", brotliDecompressSync], [".gz", gunzipSync]]) {
+      const copy = join(dir, path + extension);
+      if (!existsSync(copy)) continue;
+      let same = false;
+      try { same = unpack(readFileSync(copy)).equals(readFileSync(join(dir, path))); } catch { /* not compressed at all */ }
+      if (!same) rmSync(copy, { force: true });
+    }
+  }
 }
 
 function moveFolder(from, to) {
@@ -355,6 +370,7 @@ function publish(a, dir) {
   }
   mkdirSync(target, { recursive: true });
   moveFolder(join(dir, "browser"), join(target, "browser"));
+  dropStaleCopies(target, filesIn(target));
 
   // The files moved, so what a URL names is decided by the list of paths and not by looking for the file.
   const moved = resolver(target, root);
@@ -426,8 +442,10 @@ function turnOff(dir) {
     const before = readFileSync(join(dir, path), "utf8");
     // The targets that run next add the preload links and prerendered content for the new app, if they are on.
     const after = isPage(path) ? strip(unversioned(before)).replace(PRELOAD_BLOCK, "") : unversioned(before);
-    // Not write(): a compressed copy beside the file is of its source, so it is right again.
-    if (after !== before) writeFileSync(join(dir, path), after);
+    if (after === before) continue;
+    // Not write(): a compressed copy of the source, which the app has of its own, is right again.
+    writeFileSync(join(dir, path), after);
+    dropStaleCopies(dir, [path]);
   }
 
   // Only the folders the list names: the app may have a folder v of its own now.
