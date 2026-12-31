@@ -1,5 +1,6 @@
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Routing;
 using NetWasm.UI.Server;
 using static NetWasm.UI.Html;
 
@@ -277,6 +278,40 @@ public class AppVersionTests
     {
         using var r = TestRenderer.Render(new Notice());
         Assert.Throws<ArgumentOutOfRangeException>(() => AppVersion.Watch(TimeSpan.FromSeconds(seconds)));
+    }
+
+    // Copied into docs/deployment.md, "Tell the user about a new version".
+    private sealed class ReloadsOnTheNextPage : Component
+    {
+        protected override Node Build()
+        {
+            Router.Install(new MemoryHistory("/a"));
+            AppVersion.Watch();
+            var page = new Computed<string>(() => Router.Current!.PathName);
+            _ = new Effect(() =>
+            {
+                _ = page.Value;
+                AppVersion.TryAutoReload();
+            });
+            return P("page");
+        }
+    }
+
+    [Fact]
+    public void An_app_can_reload_when_the_user_goes_to_another_page()
+    {
+        using var r = TestRenderer.Render(new ReloadsOnTheNextPage());
+        var router = Router.Current!;
+        router.Navigate("/b");
+        Assert.Equal(0, r.Reloads);     // no other version
+
+        r.DeployNewVersion();
+        router.Navigate("/b?sort=name");
+        Assert.Equal(0, r.Reloads);     // the same page
+
+        router.Navigate("/c");
+        router.Navigate("/d");
+        Assert.Equal(1, r.Reloads);
     }
 
     private sealed class OnServer : Component

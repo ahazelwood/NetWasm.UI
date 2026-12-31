@@ -23,6 +23,8 @@ const RECOVER_FILE = "nwui.recover.js";
 // MapNetWasmUI doesn't know and so never sends: a page the server protects by its path must not get a second address.
 const PAGES = "nwui.pages";
 const PAGE_EXTENSION = ".nwuipage";
+// The one file of the app's own that v/ may have: some hosts send index.html for a missing file, unless its folder has this.
+const NOT_FOUND = "404.html";
 const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
 const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
 const FILES_META = /<meta name="nwui-files" content="[^"]*">/g;
@@ -241,7 +243,7 @@ function writeList(dir, current, name, kept) {
 function versionFolders(dir) {
   const v = join(dir, "v");
   if (!existsSync(v)) return [];
-  const names = readdirSync(v);
+  const names = readdirSync(v, { withFileTypes: true }).filter(e => e.name !== NOT_FOUND || !e.isFile()).map(e => e.name);
   const other = names.find(n => !VERSION.test(n));
   if (other) {
     throw new PublishError(`the app has a folder 'v' of its own (v/${other}). Versioned files use that folder: rename yours.`);
@@ -514,14 +516,15 @@ function publishFiles(a, dir) {
     if (at < 0) continue;
     const to = posix.normalize(line.slice(at + 1).replace(/\\/g, "/"));
     if (to.startsWith("../") || resolve(dir, to) === resolve(to)) throw new PublishError(`'${to}' is outside the publish folder.`);
-    if (to.startsWith("v/")) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
-    if (!to.startsWith("browser/") && !isPage(to)) files.push({ from: line.slice(0, at), to });
+    if (to.startsWith("v/") && to !== "v/" + NOT_FOUND) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
+    if (!to.startsWith("browser/") && (!isPage(to) || to === "v/" + NOT_FOUND)) files.push({ from: line.slice(0, at), to });
   }
 
   const current = join(previous, "v", list.current);
   try {
     const versions = join(previous, "v");
     copyFolder(previous, dir, from => from === versions);
+    if (existsSync(join(versions, NOT_FOUND))) copyFolder(versions, join(dir, "v"), from => basename(from) !== NOT_FOUND);
     copyFolder(join(current, "browser"), join(dir, "browser"));
     const changed = [];
     for (const { from, to } of files) {

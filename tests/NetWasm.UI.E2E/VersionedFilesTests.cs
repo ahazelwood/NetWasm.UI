@@ -267,7 +267,10 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await UntilAsync("() => found.at(-1) === 1");       // kept beside the other one
         site.VersionAnswer = (200, Other + own + " 2000-01-01 1.0\n");
         await page.Clock.FastForwardAsync(61_000);
-        await UntilAsync("() => found.at(-1) === 2");       // its time is over
+        await UntilAsync("() => found.length === 3 && found.at(-1) === 1");     // past its day, but no publish has removed it
+        site.VersionAnswer = (200, Other);
+        await page.Clock.FastForwardAsync(61_000);
+        await UntilAsync("() => found.at(-1) === 2");       // removed
         await page.EvaluateAsync("() => watch.dispose()");
         site.Clear();
         await page.Clock.FastForwardAsync(61_000);
