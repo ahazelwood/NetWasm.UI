@@ -62,20 +62,32 @@
     </PropertyGroup>
   </Target>
 
-  <!-- Nothing is compiled. AssignTargetPaths is the SDK's: it says where each of the project's files goes in a publish. -->
-  <Target Name="NetWasmUIPublishFiles" DependsOnTargets="AssignTargetPaths;_NwUiFindVersionsArgs">
+  <!-- Nothing is compiled. AssignTargetPaths is the SDK's: it says where each of the project's files goes in a publish.
+       NetWasmUIPublishFilesDependsOn is the hook for a build step that makes a file, such as a stylesheet: the targets
+       listed there run first, and the NetWasmSiteFile items they add are published. Not NetWasmCollectSiteFiles, which
+       has them all but compiles the app. -->
+  <Target Name="NetWasmUIPublishFiles" DependsOnTargets="$(NetWasmUIPublishFilesDependsOn);AssignTargetPaths;_NwUiFindVersionsArgs">
     <Error Condition="'$(NetWasmUIPreviousPublish)' == ''" Text="Set the folder of the last publish: -p:NetWasmUIPreviousPublish=&lt;folder&gt;. The app and the pages come from there." />
     <ItemGroup>
       <_NwUiProjectFile Include="@(ContentWithTargetPath);@(_NoneWithTargetPath)" />
       <!-- As the SDK does: CopyToPublishDirectory decides, and without it CopyToOutputDirectory. -->
       <_NwUiSiteFile Include="@(_NwUiProjectFile)" Condition="'%(_NwUiProjectFile.CopyToPublishDirectory)' != '' and '%(_NwUiProjectFile.CopyToPublishDirectory)' != 'Never'" />
       <_NwUiSiteFile Include="@(_NwUiProjectFile)" Condition="'%(_NwUiProjectFile.CopyToPublishDirectory)' == '' and '%(_NwUiProjectFile.CopyToOutputDirectory)' != '' and '%(_NwUiProjectFile.CopyToOutputDirectory)' != 'Never'" />
+      <!-- The modules are part of the app's JavaScript, so they are only looked at: one that changed needs a normal publish.
+           Without the packages' modules, which aren't the app's to change. -->
+      <_NwUiAppModule Include="@(NetWasmJavaScriptModule->'%(FullPath)')" Condition="'%(NetWasmJavaScriptModule.HostSupplied)' != 'true'" />
+      <_NwUiAppModule Remove="@(_NwUiAppModule)" Condition="'$(NuGetPackageRoot)' != '' and $([System.String]::Copy('%(FullPath)').StartsWith('$(NuGetPackageRoot)'))" />
+      <!-- A fallback first: it is served only when no other file has its place, and the last one listed for a place counts. -->
+      <_NwUiSiteFileLine Include="@(NetWasmSiteFile->'%(FullPath)|%(SitePath)')" Condition="'%(NetWasmSiteFile.Fallback)' == 'true'" />
+      <_NwUiSiteFileLine Include="@(_NwUiSiteFile->'%(FullPath)|%(TargetPath)')" />
+      <_NwUiSiteFileLine Include="@(NetWasmSiteFile->'%(FullPath)|%(SitePath)')" Condition="'%(NetWasmSiteFile.Fallback)' != 'true'" />
+      <_NwUiSiteFileLine Include="@(_NwUiAppModule->'%(Identity)|')" />
     </ItemGroup>
     <PropertyGroup>
       <_NwUiSiteFileList>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nwui-site-files.txt'))</_NwUiSiteFileList>
     </PropertyGroup>
     <!-- In a file: a command line has a longest length. -->
-    <WriteLinesToFile File="$(_NwUiSiteFileList)" Lines="@(_NwUiSiteFile->'%(FullPath)|%(TargetPath)')" Overwrite="true" />
+    <WriteLinesToFile File="$(_NwUiSiteFileList)" Lines="@(_NwUiSiteFileLine)" Overwrite="true" />
     <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; $(_NwUiVersionsArgs) --files &quot;$(_NwUiSiteFileList)&quot;"
           CustomWarningRegularExpression="^NetWasm\.UI versions warning:" CustomErrorRegularExpression="^NetWasm\.UI versions error:"
           StandardOutputImportance="high" />

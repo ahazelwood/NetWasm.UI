@@ -782,6 +782,90 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.False(File.Exists(Full("new/secret.txt")));
     }
 
+    [Fact]
+    public void The_target_for_changed_files_runs_the_build_steps_that_make_files()
+    {
+        var build = Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build", "NetWasm.UI.Versions.targets");
+        var assets = Path.Combine(RepoRoot(), "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
+        Write("client/Shop.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <NetWasmUIPublishFilesDependsOn>$(NetWasmUIPublishFilesDependsOn);MakeStyles</NetWasmUIPublishFilesDependsOn>
+                <NwUiPrepareAssetsDependsOn>$(NwUiPrepareAssetsDependsOn);MakeAsset</NwUiPrepareAssetsDependsOn>
+              </PropertyGroup>
+              <ItemGroup>
+                <Content Include="twice.css" CopyToPublishDirectory="PreserveNewest" />
+                <Content Include="real.css" CopyToPublishDirectory="PreserveNewest" />
+                <NwUiAsset Include="own.css" />
+                <NwUiAsset Include="part.mjs" Module="part" />
+                <NetWasmJavaScriptModule Include="clock.mjs" Module="clock" />
+                <NetWasmJavaScriptModule Include="host.mjs" Module="host" HostSupplied="true" />
+                <NetWasmJavaScriptModule Include="old.mjs" Module="old" />
+              </ItemGroup>
+              <Target Name="MakeStyles">
+                <Error Condition="'$(Broken)' == 'true'" Text="the stylesheet does not compile" />
+                <Copy SourceFiles="styles/app.scss" DestinationFiles="obj/made/app.css" SkipUnchangedFiles="false" />
+                <ItemGroup>
+                  <NetWasmSiteFile Include="obj/made/app.css" SitePath="app.css" />
+                  <NetWasmSiteFile Include="twice.css" SitePath="twice.css" />
+                  <NetWasmSiteFile Include="fallback.css" SitePath="real.css" Fallback="true" />
+                </ItemGroup>
+              </Target>
+              <Target Name="MakeAsset">
+                <Copy SourceFiles="styles/app.scss" DestinationFiles="obj/made/scoped.css" />
+                <ItemGroup><NwUiAsset Include="obj/made/scoped.css" AssetPath="Shop.styles.css" /></ItemGroup>
+              </Target>
+              <Import Project="{assets}" />
+              <Import Project="{build}" />
+            </Project>
+            """);
+        foreach (var file in new[] { "twice.css", "real.css", "own.css", "fallback.css", "part.mjs", "clock.mjs", "host.mjs", "old.mjs" })
+        {
+            Write("client/" + file, file);
+        }
+
+        Write("client/styles/app.scss", "a { color: red }");
+        Write("client/Broken.cs", "this does not compile");
+        App("last");
+        Write("last/app.css", "a {}");
+        var one = Publish("last");
+        Compress("last/app.css.br", "a {}");
+        File.SetLastWriteTimeUtc(Full("client/old.mjs"), DateTime.UtcNow.AddDays(-1));
+        foreach (var file in new[] { "part.mjs", "clock.mjs", "host.mjs" })
+        {
+            File.SetLastWriteTimeUtc(Full("client/" + file), DateTime.UtcNow.AddMinutes(1));
+        }
+
+        string[] msbuild = ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIPublishFiles"];
+
+        // A step that fails leaves no half of a publish.
+        var (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../new/", "-p:NetWasmUIPreviousPublish=../last", "-p:Broken=true"]);
+        Assert.NotEqual(0, code);
+        Assert.Contains("the stylesheet does not compile", output);
+        Assert.False(Directory.Exists(Full("new")));
+
+        (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../new/", "-p:NetWasmUIPreviousPublish=../last"]);
+        Assert.True(code == 0, output);
+        var two = Lines("new")[0];
+        Assert.StartsWith(one, Lines("new")[1]);
+        Assert.Equal("a { color: red }", Read($"new/v/{two}/app.css"));
+        Assert.False(File.Exists(Full("new/app.css.br")));
+        Assert.Equal("own.css", Read("new/_content/Shop/own.css"));
+        Assert.Equal("a { color: red }", Read("new/_content/Shop/Shop.styles.css"));
+        Assert.Equal("twice.css", Read("new/twice.css"));
+        Assert.Equal("real.css", Read("new/real.css"));
+        Assert.Contains("warning", output);
+        Assert.Contains("clock.mjs, part.mjs changed after the last publish", output);
+        Assert.False(File.Exists(Full("new/clock.mjs")));
+
+        // Made again with the same contents: nothing to publish.
+        (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../same/", "-p:NetWasmUIPreviousPublish=../new"]);
+        Assert.True(code == 0, output);
+        Assert.Contains("no file changed", output);
+        Assert.Equal(two, Lines("same")[0]);
+    }
+
     [Theory]
     [InlineData("/v/0123456789abcdef/app.mjs", true)]
     [InlineData("/v/0123456789abcdef/", false)]

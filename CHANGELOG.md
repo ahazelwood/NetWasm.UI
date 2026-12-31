@@ -20,7 +20,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 10 versions by default), and
   the `NetWasmUIRollback` target puts one of them back.
 - `NetWasmUIPublishFiles`, a target that publishes changed stylesheets, scripts and images as a new version with the app of
-  the last publish, without compiling. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
+  the last publish, without compiling. Build steps that make such a file go in `NetWasmUIPublishFilesDependsOn`. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
 - Templates: `src="~/images/logo.svg"` is a file's address from the app's root, also for an app served under a path, and in the
   version's folder if the project lists it as `NetWasmUIVersionedFile`. `Html.Asset` does the same in C#. An app that passes
   its own modules to `open()` and uses one needs the new `nwui.assets` (docs/embedding.md). See
