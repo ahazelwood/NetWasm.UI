@@ -450,14 +450,26 @@ public abstract class SsrTests : PageTest
     {
         await OpenSsrAsync("/quotes");
 
+        // The page itself notes when it shows the first quote and when it is done: the stream lasts about a second, so
+        // on a slow machine a look from here can come after its end.
+        await Page.EvaluateAsync("""
+            () => {
+                const seen = window.__stream = {};
+                new MutationObserver(() => {
+                    const status = document.querySelector("#stream-status").textContent;
+                    if (status === "Streaming…" && document.querySelector("#streamed li")) seen.first ??= performance.now();
+                    if (status === "Done") seen.done ??= performance.now();
+                }).observe(document.querySelector("#stream-status").parentElement, { subtree: true, childList: true, characterData: true });
+            }
+            """);
+
         await Page.ClickAsync("#stream");
-        await Expect(Page.Locator("#stream-status")).ToHaveTextAsync("Streaming…");
-
-        // The first quote shows while the server is still producing the others.
-        await Expect(Page.Locator("#streamed li").First).ToBeVisibleAsync();
-        Assert.Equal("Streaming…", await Page.Locator("#stream-status").TextContentAsync());
-
         await Expect(Page.Locator("#stream-status")).ToHaveTextAsync("Done", new() { Timeout = 15_000 });
+
+        // The first quote shows while the server is still producing the others, one every 400 ms. A stream that arrives
+        // all at once shows it just before the end, or not at all (-1).
+        var ahead = await Page.EvaluateAsync<double>("() => window.__stream.done - (window.__stream.first ?? window.__stream.done + 1)");
+        Assert.True(ahead >= 200, $"the first quote showed {ahead} ms before the end");
         Assert.True(await Page.Locator("#streamed li").CountAsync() >= 3);
         Assert.Equal(await Page.Locator("#quotes li").First.TextContentAsync(), await Page.Locator("#streamed li").First.TextContentAsync());
         Assert.Empty(warnings);
