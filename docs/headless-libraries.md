@@ -41,8 +41,8 @@ A design system can wrap the components of `NwUi.Primitives` instead of writing 
 own repository. Reference both packages with the same capped version range:
 
 ```xml
-<PackageReference Include="NwUi" Version="[0.24.0, 0.25.0)" />
-<PackageReference Include="NwUi.Primitives" Version="[0.24.0, 0.25.0)" />
+<PackageReference Include="NwUi" Version="[0.25.0, 0.26.0)" />
+<PackageReference Include="NwUi.Primitives" Version="[0.25.0, 0.26.0)" />
 ```
 
 The components are in the `NetWasm.UI.Primitives` namespace:
@@ -87,8 +87,8 @@ and keep a table in the design system's README:
 
 To build a design system against changes before they are released, use the preview packages.
 Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
-templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.24.0
-release they are `0.25.0-ci.<run>`. Add the feed in `nuget.config`:
+templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.25.0
+release they are `0.26.0-ci.<run>`. Add the feed in `nuget.config`:
 
 ```xml
 <configuration>
@@ -113,7 +113,7 @@ preview:
 
 ```xml
 <PropertyGroup>
-  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.24.0, 0.25.0)</NwUiVersion>
+  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.25.0, 0.26.0)</NwUiVersion>
 </PropertyGroup>
 <ItemGroup>
   <PackageReference Include="NwUi" Version="$(NwUiVersion)" />
