@@ -97,7 +97,10 @@ public static partial class ServiceExports
 
     // A version's folder (NetWasmUIVersionedFiles in the client's project) is named by its contents, so browsers may keep its
     // files. Everything else is asked for again.
-    private static string FileCaching(string path) => IsVersioned(path) ? "public, max-age=31536000, immutable" : "no-cache";
+    private static string FileCaching(string path) =>
+        IsVersioned(path) ? "public, max-age=31536000, immutable"
+        : path == "/nwui.recover.js" ? "public, max-age=86400"   // it runs before the app, and an old copy of it works
+        : "no-cache";
 
     // Pages, whatever their path: they say which version to load, and a render can hold a user's data, which a shared cache
     // must never store.

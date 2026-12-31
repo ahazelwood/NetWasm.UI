@@ -543,6 +543,8 @@ public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app)
         Assert.Contains("immutable", file.Headers.CacheControl!.ToString());
         using var root = await http.GetAsync(App.BaseUrl + "/app.mjs");
         Assert.Equal("no-cache", root.Headers.CacheControl!.ToString());
+        using var recover = await http.GetAsync(App.BaseUrl + "/nwui.recover.js");
+        Assert.Equal("public, max-age=86400", recover.Headers.CacheControl!.ToString());
     }
 
     [Fact]

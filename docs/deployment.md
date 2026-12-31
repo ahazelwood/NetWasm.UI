@@ -18,7 +18,7 @@ see production sizes.
 ## What to deploy
 
 Deploy your content files (`index.html`, `app.mjs`, CSS, images) and the whole `browser/` folder, or, with
-[versioned files](#versioned-files), `v/` and `nwui.version.txt`.
+[versioned files](#versioned-files), `v/`, `nwui.version.txt` and `nwui.recover.js`.
 The `*.dll` and `*.pdb` files in the publish root are build artifacts and are never downloaded.
 `deployment.json` lists every artifact the runtime may load, with its SHA-256.
 
@@ -303,8 +303,10 @@ var files = new StaticFileOptions
     ContentTypeProvider = types,
     // See "Caching" below.
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
-        file.Context.Response.StatusCode < 400 && file.Context.Request.Path.StartsWithSegments("/v")
-            ? "public, max-age=31536000, immutable" : "no-cache",
+        file.Context.Response.StatusCode >= 400 ? "no-cache"
+        : file.Context.Request.Path.StartsWithSegments("/v") ? "public, max-age=31536000, immutable"
+        : file.Context.Request.Path == "/nwui.recover.js" ? "public, max-age=86400"
+        : "no-cache",
 };
 app.UseResponseCompression();
 app.UseDefaultFiles();
@@ -395,6 +397,7 @@ Publish with [versioned files](#versioned-files), and send these headers:
 | Path | `Cache-Control` |
 |---|---|
 | `/v/…` | `public, max-age=31536000, immutable` |
+| `/nwui.recover.js` | `public, max-age=86400`: it runs before the app, and an old copy works |
 | Everything else, above all the pages and `nwui.version.txt` | `no-cache` (with an ETag or `Last-Modified` for cheap 304s) |
 
 Without versioned files, send `no-cache` for everything. The app's own files then have **stable names**
@@ -417,6 +420,7 @@ cache. The same files give the same version.
 index.html               loads v/3f0c…/app.mjs
 app.mjs, app.css, …      where they were, for pages of your own that use them
 nwui.version.txt         the version that is online
+nwui.recover.js          see below
 v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 ```
 
@@ -427,14 +431,18 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
 - **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
-  were, and removes `v/` and `nwui.version.txt`.
+  were, and removes `v/`, `nwui.version.txt` and `nwui.recover.js`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
 - **Deploy in one step**, as most hosts do, or in this order: `v/` and the other files, then the pages, and
-  `nwui.version.txt` last. A page that comes first points at files that aren't there yet.
+  `nwui.version.txt` last. A page that comes first points at files that aren't there yet. A version
+  file that comes first makes an old page reload before there is a new one.
 - **Several servers, updated one after another:** a visitor can get the new page from one server and ask another, which
   doesn't have the new version yet, for its files. The app then doesn't start. Put the new `v/<version>/` on every server
   before any of them gets the new pages, have the load balancer keep each visitor on one server, or switch all servers at
   once. Build once, and deploy that build to all of them.
+- **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
+  fail to load, the script asks which version is online and reloads the page, once.
+  `NetWasmUIVersionRecovery=false` leaves it out.
 - **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
   that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
 - **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
@@ -447,6 +455,7 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 map $uri $nwui_cache {   # beside the server block
   default "no-cache";
   "~^/v/[0-9a-f]{16}/" "public, max-age=31536000, immutable";
+  "/nwui.recover.js" "public, max-age=86400";
 }
 # In the server block, beside your security headers: a location with an add_header of its own loses all of those.
 add_header Cache-Control $nwui_cache;
@@ -461,12 +470,18 @@ location / { try_files $uri /index.html; }
 /v/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 ```
 
 ```json
 // Azure Static Web Apps: staticwebapp.config.json
 {
-  "routes": [{ "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } }],
+  "routes": [
+    { "route": "/v/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/nwui.recover.js", "headers": { "Cache-Control": "public, max-age=86400" } }
+  ],
   "navigationFallback": { "rewrite": "/index.html", "exclude": ["/v/*"] },
   "globalHeaders": { "Cache-Control": "no-cache" }
 }
@@ -500,6 +515,11 @@ location / { try_files $uri /index.html; }
       <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" /></staticContent>
     </system.webServer>
   </location>
+  <location path="nwui.recover.js">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="1.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
 </configuration>
 ```
 
@@ -507,7 +527,8 @@ location / { try_files $uri /index.html; }
 # Amazon S3, where each file gets its header when it is uploaded
 aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
 # cp and not sync, which skips a page of the same size that isn't newer than the one online.
-aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --exclude nwui.recover.js --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include nwui.recover.js --cache-control "public, max-age=86400"
 aws s3 cp out s3://BUCKET --recursive --exclude "*" --include "*.html" --exclude "v/*" --cache-control no-cache
 aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
 ```
@@ -517,6 +538,70 @@ CloudFront function that sends addresses without a file extension to `/index.htm
 
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.
+
+### Tell the user about a new version
+
+A page that stays open keeps running its version. `AppVersion` tells it that another one is online:
+
+```csharp
+AppVersion.Watch();     // when the page is seen again; Watch(TimeSpan.FromMinutes(10)) also asks meanwhile
+return Div(
+    When(() => AppVersion.UpdateAvailable.Value, () =>
+        P("A new version is online. ", Button("Reload", OnClick(AppVersion.Reload)))),
+    …);
+```
+
+- `UpdateRequired` is true when the running version is no longer online, which is so after every deployment for now. A
+  page or worker that isn't loaded yet may then fail.
+- `ReloadOr(error.Reset)` asks now, for example [when a piece fails to load](code-splitting.md#after-a-new-deployment): it
+  reloads the page if another version is online, and else calls what you pass.
+- `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
+  server function answers [`ContractMismatch`](server-functions.md#handle-errors).
+- Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
+- **To reload when the user goes to another page**, put this in the root component, beside `Watch()`. The new version then
+  opens the new page. What the app keeps only in memory is lost.
+
+  ```csharp
+  var page = new Computed<string>(() => Router.Current!.PathName);     // doesn't change with the query
+  new Effect(() =>
+  {
+      _ = page.Value;
+      AppVersion.TryAutoReload();      // only if a check found another version
+  });
+  ```
+- A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
+  the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
+
+In tests, `TestRenderer.DeployNewVersion()` puts another version online.
+
+### Name your versions
+
+`AppVersion.Name` is the running version's name, to show to people:
+
+```razor
+<footer>Version @(AppVersion.Name ?? "development")</footer>
+```
+
+Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`. To choose the name:
+
+```xml
+<NetWasmUIVersionName>2.4.*</NetWasmUIVersionName>
+```
+
+- **A fixed name** has up to 64 letters, digits and `.`, `_`, `+` or `-`: `2.4.1`, a date or a commit. It can come from the
+  build: `dotnet publish -c Release -p:NetWasmUIVersionName="$TAG"`. Only for tags of people
+  you trust: a `;` in one sets other build properties.
+- **`2.4.*` is filled in** as in a .NET `AssemblyVersion`: `2.4.9860.21600` has the days since 1 January 2000 and half the
+  seconds since midnight, in UTC. `2.4.1.*` fills in only the last number, which starts again each day. Numbers go up, but
+  not by one, and publishing the same source again changes the pages.
+- **The folder keeps its own name**, so a name used twice can't bring old files back. Publishing the same files with
+  another name changes only the pages. `AppVersion.Current` is the folder's name.
+- **Everyone can read the names** in `nwui.version.txt`, also those of the kept versions: no customer or branch names.
+- **For error reports**, send the name along: `App.OnError = ex => Report(AppVersion.Name ?? "development", ex);`. For a
+  server's log, [send it with each call](server-functions.md#send-the-apps-version-with-each-call).
+
+`Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
+server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
 
 ### Compiling
 

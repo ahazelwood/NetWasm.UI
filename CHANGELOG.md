@@ -12,6 +12,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   deployment a normal reload gets the whole new app and hosts can let browsers keep that folder for a year.
   `MapNetWasmUI` sends the headers. Off by default. See
   [Versioned files](docs/deployment.md#versioned-files).
+- `AppVersion` tells an open page that another version is online (`Watch`, `UpdateAvailable`, `UpdateRequired`,
+  `CheckAsync`, `Reload`, `ReloadOr`, `TryAutoReload`), and `TestRenderer.DeployNewVersion` tests that. An app that passes its own modules
+  to `open()` and uses it needs the new `nwui.version` (docs/embedding.md).
+- `AppVersion.Name` is the running version's name, to show on a page: a hash, or your own.
+  `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
 
 ## [0.25.0] - 2026-12-31
 

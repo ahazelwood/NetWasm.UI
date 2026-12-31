@@ -4,6 +4,7 @@
 // the published pages at it. A host can then let browsers keep that folder forever: a new version has new URLs.
 //
 //   node versions.mjs --dir <publish dir> [--html index.html] [--base /app/] [--include <file or folder>]... [--hydrate]
+//                     [--no-recover] [--name 1.4.*]
 //   node versions.mjs --dir <publish dir> --off      versioned files were on for the last publish there, and are off now
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
@@ -16,6 +17,9 @@ import { HYDRATE_FILE, compactScript, documentBase, normalizeBase, strip } from 
 
 const VERSION = /^[0-9a-f]{16}$/;
 const LIST_FILE = "nwui.version.txt";
+const RECOVER_FILE = "nwui.recover.js";
+const RECOVER_BLOCK = /<!--nwui:recover-->[\s\S]*?<!--\/nwui:recover-->/g;
+const NAME_META = /<meta name="nwui-version" content="[^"]*">/g;
 const PRELOAD_BLOCK = /[ \t]*<!-- nwui:preload -->[\s\S]*?<!-- \/nwui:preload -->\r?\n?/;
 // The version folder in a URL this script wrote before: after a quote or a slash.
 const VERSIONED_URL = /(["'/])v\/[0-9a-f]{16}\//g;
@@ -168,6 +172,23 @@ function mapPage(html, map) {
   });
 }
 
+// The version's name, for people to read; the folder stays named by the contents, so a name used twice can't
+// make a browser keep old files. "1.4.*" and "1.4.0.*" are filled in as for .NET assemblies: the days since 2000 and half the
+// seconds since midnight. In UTC, so that the numbers don't go back between machines or when the clocks change.
+function versionName(name, now) {
+  if (name === "") return "";
+  const whole = /^(\d{1,5}\.\d{1,5}(?:\.\d{1,5})?)\.\*$/.exec(name);
+  if (whole) {
+    const days = Math.floor((now - Date.UTC(2000, 0, 1)) / 86_400_000);
+    const revision = Math.floor((now % 86_400_000) / 2000);
+    return whole[1] + (whole[1].split(".").length === 2 ? `.${days}.${revision}` : `.${revision}`);
+  }
+  if (!/^[0-9A-Za-z._+-]{1,64}$/.test(name)) {
+    throw new PublishError(`NetWasmUIVersionName is '${name}'. Use up to 64 letters, digits and . _ + -, or a number ending in .* such as 1.4.* or 1.4.0.*`);
+  }
+  return name;
+}
+
 function versionFolders(dir) {
   const v = join(dir, "v");
   if (!existsSync(v)) return [];
@@ -180,7 +201,7 @@ function versionFolders(dir) {
 }
 
 // What a page or script was before this script changed it.
-const unversioned = s => s.replace(VERSIONED_URL, "$1");
+const unversioned = s => s.replace(RECOVER_BLOCK, "").replace(NAME_META, "").replace(VERSIONED_URL, "$1");
 
 // ---- publish ----
 
@@ -189,6 +210,8 @@ function publish(a, dir) {
     throw new PublishError(`no app in '${join(dir, "browser")}'.`);
   }
   const old = versionFolders(dir);
+  const now = a.today ? Date.parse(a.today) : Date.now();
+  const name = versionName(text(a.name), now);
   const all = filesIn(dir, generated);
   const pages = new Map(all.filter(isPage).map(p => [p, unversioned(readFileSync(join(dir, p), "utf8"))]));
   const mainPage = text(a.html) === "" ? "index.html" : relative(dir, resolve(dir, a.html)).split(sep).join("/");
@@ -294,16 +317,22 @@ function publish(a, dir) {
   for (const [path, html] of pages) {
     const url = pageUrl(path);
     const folder = posix.dirname(decodeURIComponent(new URL(".", url).pathname).slice(root.length) + "x");
-    const after = mapPage(html, (ref, tag) => {
+    let first = null;
+    let after = mapPage(html, (ref, tag) => {
       const to = inFolder(ref, url, folder, () => true);
+      if (to !== ref && /^<script/i.test(tag)) first ??= { tag, to, ref };
       const bare = /^<script/i.test(tag) && attribute(tag, "src") === null;
       return bare && to !== ref && to.startsWith("v/") ? "./" + to : to;
     });
+    if (name !== "") after = addName(after, name);
+    if (first && !a["no-recover"]) after = addRecovery(after, first, root, folder, version);
     write(join(dir, path), after);
   }
+  if (a["no-recover"]) rmSync(join(dir, RECOVER_FILE), { force: true });
+  else write(join(dir, RECOVER_FILE), compactScript("recover.js"));
 
   write(join(dir, LIST_FILE), version + "\n");
-  console.log(`NetWasm.UI versions: ${version}`);
+  console.log(`NetWasm.UI versions: ${version}${name === "" ? "" : ` (${name})`}`);
 }
 
 // What can't be followed: a URL that is only known when the script runs.
@@ -339,6 +368,7 @@ function turnOff(dir) {
   const v = join(dir, "v");
   for (const version of versions) removeFolder(join(v, version));
   if (existsSync(v) && readdirSync(v).length === 0) removeFolder(v);
+  rmSync(join(dir, RECOVER_FILE), { force: true });
   // Last: if something fails, the next publish does all of this again.
   rmSync(join(dir, LIST_FILE), { force: true });
   console.log("NetWasm.UI versions: versioned files are off now, so the ones of the last publish are removed.");
@@ -354,6 +384,26 @@ function hash(dir, versioned, page) {
   const total = createHash("sha256");
   for (const [path, content] of entries) total.update(`${createHash("sha256").update(content).digest("hex")} ${path}\n`);
   return total.digest("hex").slice(0, 16);
+}
+
+// In the page and not in the version's folder: publishing the same files with another name must not change that folder.
+function addName(html, name) {
+  const meta = `<meta name="nwui-version" content="${name}">`;
+  const at = html.search(/<\/head\s*>/i);
+  if (at < 0) warn("a page has no </head>, so it can't carry the version's name (AppVersion.Name).");
+  return at < 0 ? html : html.slice(0, at) + meta + html.slice(at);
+}
+
+// The script that reloads an outdated page (recover.js), before the page's first script from the version's folder: it must
+// listen before that one can fail.
+function addRecovery(html, first, root, folder, version) {
+  const src = sameStyle(first.ref, root, folder, { path: RECOVER_FILE, suffix: "" });
+  const block = `<!--nwui:recover--><script src="${src}" data-version="${version}"></script><!--/nwui:recover-->`;
+  let at = -1;
+  for (const m of html.matchAll(TAGS)) {
+    if (m[1] !== undefined && (m[1] + m[2]).includes(`v/${version}/`)) { at = m.index; break; }
+  }
+  return at < 0 ? html : html.slice(0, at) + block + html.slice(at);
 }
 
 const args = parseArgs(process.argv.slice(2));

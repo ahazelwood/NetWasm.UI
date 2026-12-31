@@ -1,1 +1,3 @@
 #nullable enable
+NetWasm.UI.Testing.TestRenderer.DeployNewVersion(bool required = false) -> void
+NetWasm.UI.Testing.TestRenderer.Reloads.get -> int
