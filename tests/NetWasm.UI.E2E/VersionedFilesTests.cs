@@ -170,8 +170,9 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         var counter = Path.Combine(AppServerFixture.FindRepoRoot(), "samples", "Counter");
         site.Folder = Path.Combine(builds.Root, "off");
         await AppServerFixture.PublishAloneAsync(counter, site.Folder, "-p:NetWasmUIVersionedFiles=true", "-p:NetWasmOptimization=O1");
-        await page.GotoAsync("/");
-        await page.Locator("#app button").First.WaitForAsync();
+        await page.GotoAsync("/counter");
+        await page.ClickAsync("#inc");
+        await Expect(page.Locator("#count")).ToHaveTextAsync("1");
         Assert.Contains(site.Requests, r => r.StartsWith("/v/", StringComparison.Ordinal) && r.EndsWith("/Counter.wasm", StringComparison.Ordinal));
         Assert.DoesNotContain(site.Requests, r => r.StartsWith("/browser/", StringComparison.Ordinal));
 
@@ -180,8 +181,9 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         Assert.False(File.Exists(Path.Combine(site.Folder, "nwui.version.txt")));
         site.Clear();
         await page.GotoAsync("about:blank");
-        await page.GotoAsync("/");
-        await page.Locator("#app button").First.WaitForAsync();
+        await page.GotoAsync("/counter");
+        await page.ClickAsync("#inc");
+        await Expect(page.Locator("#count")).ToHaveTextAsync("1");
         Assert.Contains("/browser/Counter.wasm", site.Requests);
         Assert.DoesNotContain(site.Requests, r => r.StartsWith("/v/", StringComparison.Ordinal));
         Assert.Empty(errors);
