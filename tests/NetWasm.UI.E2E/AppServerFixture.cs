@@ -209,6 +209,20 @@ public class AppServerFixture : IAsyncLifetime
         psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
     }
 
+    /// <summary><see cref="PublishAsync"/> for a test: not while a fixture builds, maybe the same sample.</summary>
+    internal static async Task PublishAloneAsync(string project, string output, params string[] properties)
+    {
+        await StartGate.WaitAsync();
+        try
+        {
+            await PublishAsync(FindRepoRoot(), project, output, properties);
+        }
+        finally
+        {
+            StartGate.Release();
+        }
+    }
+
     /// <summary>Publishes <paramref name="project"/> in Release into <paramref name="output"/>.</summary>
     internal static async Task PublishAsync(string root, string project, string output, params string[] properties)
     {

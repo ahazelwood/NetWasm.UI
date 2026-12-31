@@ -50,6 +50,12 @@ public sealed class VersionedFilesTests : IDisposable
         return Lines(dir)[0].Split(' ')[0];
     }
 
+    private void Off(string dir)
+    {
+        var (code, output) = Versions(["--dir", Full(dir), "--off"]);
+        Assert.True(code == 0, output);
+    }
+
     private void Fails(string message, params string[] args)
     {
         var (code, output) = Versions(args);
@@ -117,6 +123,91 @@ public sealed class VersionedFilesTests : IDisposable
         App("c", wasm: "two");
         App("d", page: Page.Replace("Shop", "Store"));
         Assert.Equal(3, new[] { v, Publish("c"), Publish("d") }.Distinct().Count());
+    }
+
+    [Fact]
+    public void Turned_off_again_the_same_folder_has_the_app_as_without_versions()
+    {
+        const string Help = "<html><head><link rel=\"stylesheet\" href=\"../app.css\"></head><body><script type=\"module\">import { open } from \"../browser/Shop.mjs\"; open();</script></body></html>";
+        App("site");
+        Write("site/help/index.html", Help);
+        var (app, v) = (Read("site/app.mjs"), Publish("site", "--hydrate", "--name", "2.4.1"));
+        Assert.NotEqual(app, Read("site/app.mjs"));
+        Assert.Contains("nwui.recover.js", Read("site/index.html"));
+
+        // What the publish does before this: the app is written again, and so are files that aren't there. The page has what the
+        // last publish put in it.
+        Write("site/browser/Shop.mjs", "import './netwasm.page.mjs';");
+        Write("site/browser/deployment.json", "{}");
+        Write("site/app.mjs.br", "compressed source");
+        Write("site/index.html", Read("site/index.html").Replace("<div id=\"app\">", "<div id=\"app\" data-nwui-prerender><!--nwui:prerender--><p>Hi</p><!--/nwui:prerender-->")
+            .Replace("</head>", $"  <!-- nwui:preload -->\n<link rel=\"modulepreload\" href=\"/v/{v}/browser/old.mjs\" />\n<!-- /nwui:preload -->\n</head>")
+            .Replace("</body>", $"<!--nwui:hydrate--><script src=\"v/{v}/nwui.hydrate.js\"></script><!--/nwui:hydrate--></body>"));
+        Off("site");
+
+        Assert.Equal(Page, Read("site/index.html"));
+        Assert.Equal(Help, Read("site/help/index.html"));
+        Assert.Equal(app, Read("site/app.mjs"));
+        Assert.Equal("compressed source", Read("site/app.mjs.br"));
+        Assert.False(Directory.Exists(Full("site/v")));
+        Assert.False(File.Exists(Full("site/nwui.version.txt")));
+        Assert.False(File.Exists(Full("site/nwui.recover.js")));
+
+        // And on again: the version is that of a new folder with the same files.
+        App("new");
+        Write("new/help/index.html", Help);
+        App("site");
+        Assert.Equal(Publish("new"), Publish("site"));
+        Assert.Equal(Read("new/app.mjs"), Read("site/app.mjs"));
+    }
+
+    [Fact]
+    public void Turning_it_off_also_removes_the_kept_versions_but_not_the_page_for_missing_files()
+    {
+        App("one");
+        var v1 = Publish("one");
+        App("two", wasm: "two");
+        Write("two/v/404.html", "missing");
+        var v2 = Publish("two", "--previous", Full("one"), "--name", "2.0");
+        Assert.True(Directory.Exists(Full($"two/v/{v1}")));
+
+        App("two", wasm: "three");
+        Off("two");
+        Assert.False(Directory.Exists(Full($"two/v/{v1}")));
+        Assert.False(Directory.Exists(Full($"two/v/{v2}")));
+        Assert.Equal("missing", Read("two/v/404.html"));
+    }
+
+    [Fact]
+    public void Turning_it_off_removes_only_what_the_last_publish_made()
+    {
+        App("site");
+        var v = Publish("site");
+        Fails("no app in", "--dir", Full("site"), "--off");
+        Assert.True(Directory.Exists(Full($"site/v/{v}")));
+
+        App("site");
+        Write("site/v/mine.txt", "x");
+        Write("site/v/0123456789abcdef/mine.txt", "x");
+        Off("site");
+        Assert.False(Directory.Exists(Full($"site/v/{v}")));
+        Assert.True(File.Exists(Full("site/v/mine.txt")));
+        Assert.True(File.Exists(Full("site/v/0123456789abcdef/mine.txt")));
+    }
+
+    [Fact]
+    public void A_compressed_copy_of_the_source_does_not_stay_beside_a_script_that_names_the_version()
+    {
+        App("site");
+        Write("site/app.mjs.br", "compressed source");
+        var v = Publish("site");
+        Assert.False(File.Exists(Full("site/app.mjs.br")));
+
+        // The next publish of the same app: the copy was missing, so it is there again.
+        Directory.Move(Full($"site/v/{v}/browser"), Full("site/browser"));
+        Write("site/app.mjs.br", "compressed source");
+        Assert.Equal(v, Publish("site"));
+        Assert.False(File.Exists(Full("site/app.mjs.br")));
     }
 
     [Theory]
@@ -401,10 +492,12 @@ public sealed class VersionedFilesTests : IDisposable
             <Project DefaultTargets="Publish">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
-                <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
+                <NetWasmUIVersionedFiles Condition="'$(NetWasmUIVersionedFiles)' == ''">true</NetWasmUIVersionedFiles>
               </PropertyGroup>
               <ItemGroup><NetWasmUIVersionedFile Include="private" /></ItemGroup>
-              <Target Name="NetWasmUIInjectPreloads" />
+              <Target Name="NetWasmUIInjectPreloads" AfterTargets="Publish" Condition="'$(NetWasmUIPreload)' != 'false'">
+                <Message Importance="high" Text="preloads, list there: $([System.IO.File]::Exists('$(MSBuildProjectDirectory)/$(PublishDir)nwui.version.txt'))" />
+              </Target>
               <Target Name="Publish" />
               <Target Name="Show" AfterTargets="NetWasmUIVersionFiles">
                 <Message Importance="high" Text="published [$(NetWasmUIVersion)]" />
@@ -449,6 +542,18 @@ public sealed class VersionedFilesTests : IDisposable
         (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIRollback", "-p:PublishDir=out 2/", "-p:NetWasmUIRollbackTo=x`id`"]);
         Assert.NotEqual(0, code);
         Assert.Contains("NetWasmUIRollbackTo is 'x`id`'", output);
+
+        // Off again, to the same folder: before the preload links, and also without them.
+        foreach (var preload in new[] { "true", "false" })
+        {
+            Directory.Move(Full($"client/out 1/v/{one}/browser"), Full("client/out 1/browser"));
+            (code, output) = Run("dotnet", ["msbuild", Full("client/Shop.csproj"), "-nologo", "-p:PublishDir=out 1/", "-p:NetWasmUIVersionedFiles=false", $"-p:NetWasmUIPreload={preload}"]);
+            Assert.True(code == 0, output);
+            Assert.Equal(preload == "true", output.Contains("preloads, list there: False", StringComparison.Ordinal));
+            Assert.False(File.Exists(Full("client/out 1/nwui.version.txt")));
+            Assert.DoesNotContain(one, Read("client/out 1/app.mjs"));
+            Assert.Equal(one, Publish("client/out 1", "--include", "private"));
+        }
     }
 
     [Theory]
