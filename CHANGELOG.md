@@ -188,6 +188,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Realtime: a connection that closes is taken out of its own groups only. The server used to look through every group on
   the node, so many connections closing at once took time that grew with the square of their number. A connection that
   joins a group while it closes, or while other code takes it out of that group, no longer keeps getting its events.
+- Keyed lists (`@foreach` with `@key`, `Each`): new rows go into the page first to last, where they used to go in last to
+  first. Chrome then spends about 1.7 ms less on inserting 10,000 table rows. The page is the same.
 
 ### Fixed
 
