@@ -83,6 +83,10 @@ request started in parentheses:
 | Broadband: 40 ms RTT, 20 Mbit/s | 703 ms (Wasm at 550 ms) | **315 ms** (Wasm at 61 ms) |
 | 4G: 80 ms RTT, 9 Mbit/s, CPU ×2 | 1,187 ms (Wasm at 903 ms) | **558 ms** (Wasm at 108 ms) |
 
+Safari doesn't use the files preloaded with `as="fetch"`, among them the Wasm, and may download them twice
+([a WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=236009)). It then also warns that they weren't used. The app works
+all the same. If most of your visitors use Safari, measure with `NetWasmUIPreload` set to `false`.
+
 The higher the latency, the bigger the gain, because each import level costs one round-trip. Once
 the waterfall is gone, the download size is the limit, so serve Brotli (see [Hosting](#hosting)).
 
@@ -433,6 +437,10 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
   fail to load, the script asks which version is online and reloads the page, once.
   `NetWasmUIVersionRecovery=false` leaves it out.
+- **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
+  that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
+- **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
+  the old version.
 
 `MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
