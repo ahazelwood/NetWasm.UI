@@ -311,10 +311,11 @@ internal sealed class TemplateEmitter
             header.Append("    { get; set; }");
             if (p.Default is not null)
             {
-                header.Append(" =");
+                var typed = TakesTypeFromTarget(p.Default.Code);
+                header.Append(typed ? " = (" + p.Type.Code + ")(" : " =");
                 User(p.Default, string.Empty, string.Empty, header);
                 HiddenIn(header);
-                header.Append(';');
+                header.Append(typed ? ");" : ";");
             }
 
             // Without a default the auto-property ends at '}': a ';' there is error CS1597.
@@ -382,6 +383,12 @@ internal sealed class TemplateEmitter
     }
 
     // ---- nodes ----
+
+    // '[1, 2]', 'x => x + 1' and 'new() { … }' take their type from what they are assigned to. For a '@prop' that is a
+    // Prop<T>, where they mean the T: 'new()' would make an empty Prop. 'new(() => …)' does make the Prop, as it always has.
+    private static bool TakesTypeFromTarget(string code) =>
+        SyntaxFactory.ParseExpression(code) is CollectionExpressionSyntax or AnonymousFunctionExpressionSyntax
+            or ImplicitObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: 0 };
 
     /// <summary>Emits a node as Content (inside an element) or as a Node (root / branch body).</summary>
     private void EmitNode(TNode node, bool nodePosition)
@@ -523,7 +530,7 @@ internal sealed class TemplateEmitter
         if (key is not null)
         {
             sb.Append(", ").Append(typed ? "(" + node.Type + " " + node.Variable + ")" : node.Variable).Append(" => ");
-            User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4));
+            WithParts(node, value: true, () => User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4)));
         }
 
         sb.Append(", __nwT").Append(index.ToString(CultureInfo.InvariantCulture))
@@ -534,11 +541,15 @@ internal sealed class TemplateEmitter
         }
         else
         {
-            sb.Append(head).Append(") => __nwRow.Instance");
-            foreach (var call in calls)
+            sb.Append(head).Append(") => ");
+            WithParts(node, value: false, () =>
             {
-                call();
-            }
+                sb.Append("__nwRow.Instance");
+                foreach (var call in calls)
+                {
+                    call();
+                }
+            });
         }
 
         sb.Append(", ");
@@ -549,6 +560,7 @@ internal sealed class TemplateEmitter
         else
         {
             sb.Append(head).Append(") => { ");
+            TakeApart(node);
             foreach (var bind in row.Bind)
             {
                 bind();
@@ -560,7 +572,9 @@ internal sealed class TemplateEmitter
         if (row.Events.Count > 0)
         {
             sb.Append(", ").Append(head)
-                .Append(typed ? ", int __nwSlot, global::NetWasm.UI.DomEvent __nwEvent) => { switch (__nwSlot) { " : ", __nwSlot, __nwEvent) => { switch (__nwSlot) { ");
+                .Append(typed ? ", int __nwSlot, global::NetWasm.UI.DomEvent __nwEvent) => { " : ", __nwSlot, __nwEvent) => { ");
+            TakeApart(node);
+            sb.Append("switch (__nwSlot) { ");
             foreach (var handler in row.Events)
             {
                 handler();
@@ -570,6 +584,33 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append(')');
+    }
+
+    // The body of a lambda that takes one item: 'body' itself or, in a loop that takes its items apart, a block that does
+    // that first, and returns the value of 'body' if it has one.
+    private void WithParts(TForeach node, bool value, System.Action body)
+    {
+        if (node.Parts is null)
+        {
+            body();
+            return;
+        }
+
+        sb.Append("{ ");
+        TakeApart(node);
+        sb.Append(value ? "return " : string.Empty);
+        body();
+        sb.Append("; }");
+    }
+
+    // 'var (key, value) = item;' as a statement, so C#'s rules for it apply: Deconstruct methods, conversions, '_'.
+    private void TakeApart(TForeach node)
+    {
+        if (node.Parts is { } parts)
+        {
+            User(parts);
+            sb.Append(" = ").Append(node.Variable).Append("; ");
+        }
     }
 
     // In a row, a bound attribute that is plain text (not value, not a boolean attribute) is written by the
@@ -2022,16 +2063,17 @@ internal sealed class TemplateEmitter
         || file.CodeBlocks.Exists(static b => HandlerCode.HasWord(b.Code) && TemplateCompiler.DeclaresE(b.Code))
         || file.Nodes.Exists(DeclaresE));
 
-    // A loop variable, a slot's context, an @ref, or a pattern of an @switch, whose variables its body can use. Not the
-    // condition of an @if: a variable declared there isn't in scope in the block.
+    // A loop variable, a slot's context, an @ref, a variable of an @if condition, or a pattern of an @switch, whose
+    // variables its body can use.
     private static bool DeclaresE(TNode node) => node switch
     {
         TElement e => e.Attributes.Exists(static a =>
                 (a.Name == "context" && a.Segments.Count == 1 && a.Segments[0].Text.Trim() == HandlerCode.EventVariable)
                 || (a.Name == "@ref" && a.Code?.Code.Trim() == HandlerCode.EventVariable))
             || e.Children.Exists(DeclaresE),
-        TForeach f => HandlerCode.HasWord(f.Variable) || f.Body.Exists(DeclaresE),
-        TIf i => i.Branches.Exists(static b => b.Body.Exists(DeclaresE)),
+        TForeach f => HandlerCode.HasWord(f.Variable) || (f.Parts is { } parts && HandlerCode.HasWord(parts.Code)) || f.Body.Exists(DeclaresE),
+        TIf i => i.Branches.Exists(static b => (b.Condition is { } condition && VariablesOf(condition).Exists(static v => v.Code.TrimStart('@') == HandlerCode.EventVariable))
+            || b.Body.Exists(DeclaresE)),
         TSwitch s => s.Cases.Exists(static c => c.Labels.Exists(static l => HandlerCode.HasWord(l.Code)) || c.Body.Exists(DeclaresE)),
         TRender r => r.Fallback is { } fallback && fallback.Exists(DeclaresE),
         _ => false,
@@ -4174,6 +4216,12 @@ internal sealed class TemplateEmitter
             hasElse |= b.Condition is null;
         }
 
+        if (MatchedVariables(node) is { } matched)
+        {
+            EmitMatch(node, bodies, matched);
+            return;
+        }
+
         if (node.Branches.Count == 1 || (node.Branches.Count == 2 && hasElse))
         {
             sb.Append(H).Append("When(() => ");
@@ -4214,6 +4262,121 @@ internal sealed class TemplateEmitter
         {
             sb.Append(", () => ");
             EmitNode(bodies[i], nodePosition: true);
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// The variables that conditions declare (<c>Selected is { } item</c>, <c>TryGetValue(key, out var found)</c>) and
+    /// blocks use: for each block, those it uses, by the index of the condition. Null when no block uses one, as nearly always.
+    /// </summary>
+    private static List<Dictionary<int, List<Directive>>>? MatchedVariables(TIf node)
+    {
+        List<List<Directive>>? declared = null;
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            if (node.Branches[i].Condition is { } condition && VariablesOf(condition) is { Count: > 0 } found)
+            {
+                declared ??= node.Branches.ConvertAll(static _ => new List<Directive>());
+                declared[i] = found;
+            }
+        }
+
+        if (declared is null)
+        {
+            return null;
+        }
+
+        // C# has the variables of a condition in scope in its block and in every 'else' after it.
+        var any = false;
+        var all = new List<Dictionary<int, List<Directive>>>();
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            var used = new Dictionary<int, List<Directive>>();
+            var again = new List<string>();
+            for (var j = i; j >= 0; j--)
+            {
+                if (declared[j].FindAll(v => IsUsed(node.Branches[i].Body, again, v.Code.TrimStart('@'))) is { Count: > 0 } names)
+                {
+                    used[j] = names;
+                    any = true;
+
+                    // The condition is written again for the block, with the variables it uses itself.
+                    again.Add(node.Branches[j].Condition!.Code);
+                }
+            }
+
+            all.Add(used);
+        }
+
+        return any ? all : null;
+    }
+
+    private static bool IsUsed(List<TNode> body, List<string> conditions, string name) =>
+        NameUses.In(body, name) || conditions.Exists(c => NameUses.In(c, name));
+
+    // Not those of a lambda or of an arm of a switch expression: they end with it.
+    internal static List<Directive> VariablesOf(Directive condition)
+    {
+        var result = new List<Directive>();
+        if (condition.Code.IndexOf("is", System.StringComparison.Ordinal) < 0 && condition.Code.IndexOf("out", System.StringComparison.Ordinal) < 0)
+        {
+            return result;   // most conditions, without a parse
+        }
+
+        foreach (var variable in SyntaxFactory.ParseExpression(condition.Code)
+            .DescendantNodesAndSelf(static n => n is not (AnonymousFunctionExpressionSyntax or SwitchExpressionArmSyntax))
+            .OfType<SingleVariableDesignationSyntax>())
+        {
+            result.Add(new Directive(variable.Identifier.Text, condition.Start + variable.Identifier.SpanStart));
+        }
+
+        return result;
+    }
+
+    // One selector returns which block to show and the values of the variables it uses, and the block is built again when
+    // either changes. The block is a lambda of its own, so the conditions are matched again there to have the variables.
+    private void EmitMatch(TIf node, List<TNode> bodies, List<Dictionary<int, List<Directive>>> matched)
+    {
+        sb.Append(R).Append(node.AnimateExit ? "AnimatedMatch(() => " : "Match(() => ");
+        for (var i = 0; i < node.Branches.Count; i++)
+        {
+            if (node.Branches[i].Condition is { } condition)
+            {
+                sb.Append('(');
+                User(condition);
+                sb.Append(") ? ");
+            }
+
+            sb.Append("new object?[] { ").Append(i.ToString(CultureInfo.InvariantCulture));
+            foreach (var variable in matched[i].OrderBy(static m => m.Key).SelectMany(static m => m.Value))
+            {
+                sb.Append(", ");
+                User(variable);
+            }
+
+            sb.Append(" }");
+            if (node.Branches[i].Condition is not null)
+            {
+                sb.Append(i == node.Branches.Count - 1 ? " : null" : " : ");
+            }
+        }
+
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            sb.Append(", () => ");
+            var again = matched[i].Keys.OrderBy(static k => k).ToList();
+            foreach (var j in again)
+            {
+                sb.Append(j == again[0] ? string.Empty : " && ").Append(j == i ? "(" : "!(");
+                User(node.Branches[j].Condition!);
+                sb.Append(')');
+            }
+
+            sb.Append(again.Count > 0 ? " ? " : string.Empty);
+            EmitNode(bodies[i], nodePosition: true);
+            sb.Append(again.Count > 0 ? " : throw new global::System.InvalidOperationException(\"The condition of '@if' changed while its block was being built.\")" : string.Empty);
         }
 
         sb.Append(')');
@@ -4361,18 +4524,21 @@ internal sealed class TemplateEmitter
         if (key is not null)
         {
             sb.Append(", ").Append(param).Append(" => ");
-            User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4));
+            WithParts(node, value: true, () => User(key.Code ?? throw Parse("'@key' needs a value.", key.Start, 4)));
         }
 
         sb.Append(", ").Append(param).Append(" => ");
-        if (body is TElement component)
+        WithParts(node, value: true, () =>
         {
-            EmitComponent(component, nodePosition: true, skip: key);
-        }
-        else
-        {
-            EmitNode(body, nodePosition: true);
-        }
+            if (body is TElement component)
+            {
+                EmitComponent(component, nodePosition: true, skip: key);
+            }
+            else
+            {
+                EmitNode(body, nodePosition: true);
+            }
+        });
 
         sb.Append(')');
     }
