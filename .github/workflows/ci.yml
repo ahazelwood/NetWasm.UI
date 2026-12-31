@@ -306,8 +306,8 @@ jobs:
           dotnet tool restore
           dotnet publish -c Release -p:NetWasmOptimization=O1
           test -f bin/Release/net10.0-netwasm/publish/index.html
-          test -f bin/Release/net10.0-netwasm/publish/browser/SmokeApp.wasm
-          grep -q '<link rel="modulepreload" href="/browser/SmokeApp.mjs" />' bin/Release/net10.0-netwasm/publish/index.html
+          test -f bin/Release/net10.0-netwasm/publish/v/*/browser/SmokeApp.wasm
+          grep -qE '<link rel="modulepreload" href="/v/[0-9a-f]{16}/browser/SmokeApp.mjs" />' bin/Release/net10.0-netwasm/publish/index.html
 
       - name: Hosted template smoke test (new → publish server with prerendered client)
         env:
@@ -321,7 +321,7 @@ jobs:
           dotnet publish SmokeHosted.Server -c Release -o out
           test -f out/client/index.html
           test -f out/client/counter.html
-          test -f out/client/browser/SmokeHosted.Client.wasm
+          test -f out/client/v/*/browser/SmokeHosted.Client.wasm
 
       - name: Hosted template variants smoke test (--ssr, --server netwasm)
         env:
@@ -331,7 +331,7 @@ jobs:
           # Server rendering in ASP.NET Core: the client is published without prerendered pages.
           dotnet new netwasm-ui-hosted -o SmokeSsr --ssr --skipRestore
           (cd SmokeSsr && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
-            && dotnet publish SmokeSsr.Server -c Release -o out && test -f out/client/browser/SmokeSsr.Client.wasm && test ! -f out/client/counter.html)
+            && dotnet publish SmokeSsr.Server -c Release -o out && test -f out/client/v/*/browser/SmokeSsr.Client.wasm && test ! -f out/client/counter.html)
           # A NetWasm wasi:http server, with the client embedded in the component; prerendered, then server-rendered.
           for args in "SmokeWasi" "SmokeWasiSsr --ssr"; do
             set -- $args
@@ -373,7 +373,7 @@ jobs:
           sed -i 's|</Project>|  <ItemGroup><PackageReference Include="SmokeLib" Version="0.1.0" /></ItemGroup>\n</Project>|' SmokeApp.csproj
           dotnet publish -c Release -p:NetWasmOptimization=O1
           test -f bin/Release/net10.0-netwasm/publish/_content/SmokeLib/smoke.css
-          grep -q '<link rel="stylesheet" href="/_content/SmokeLib/smoke.css" />' bin/Release/net10.0-netwasm/publish/index.html
+          grep -qE '<link rel="stylesheet" href="/v/[0-9a-f]{16}/_content/SmokeLib/smoke.css" />' bin/Release/net10.0-netwasm/publish/index.html
 
   packages-fullstack:
     # The fullstack templates, and an app that uses the packages outside the repository.
@@ -412,7 +412,7 @@ jobs:
             set -- $args
             dotnet new netwasm-ui-hosted -o $1 ${@:2} --skipRestore
             (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
-              && dotnet publish $1.Server -c Release -o out && test -f out/client/browser/$1.Client.wasm \
+              && dotnet publish $1.Server -c Release -o out && test -f out/client/v/*/browser/$1.Client.wasm \
               && test -f out/weather.json && test ! -f out/client/counter.html && grep -q 'IWeatherApi' $1.Shared/WeatherApi.cs)
           done
           test -f Contoso.Weather/Contoso.Weather.Client/Pages/WeatherPage.nwui && test ! -d Contoso.Weather/Contoso.Weather.Shared/Pages
