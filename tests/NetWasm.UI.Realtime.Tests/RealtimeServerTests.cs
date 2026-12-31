@@ -200,14 +200,15 @@ public sealed class RealtimeServerTests
         using var json = await app.ConnectAsync();
         using var mp = await app.ConnectAsync(query: "?f=mp");
 
-        await Task.Delay(300);
+        // Read, not given a fixed time: on a busy machine a heartbeat can take much longer than the interval.
+        await mp.NextHeartbeatAsync();
+        await mp.NextHeartbeatAsync();
         await app.Publisher.PublishAsync(new OrderUpdated(7, "packed"));
 
         var (_, data) = await mp.NextAsync();
         var parts = data.Split('|', 3);
         var value = (OrderUpdated)app.Hub.Find(parts[0])!.Decode(Convert.FromBase64String(parts[2]), ServerFormat.MessagePack);
         Assert.Equal(new OrderUpdated(7, "packed"), value);
-        Assert.Contains(": hb", mp.Comments);
         Assert.StartsWith(Order + "|", await json.NextEventAsync(app.Hub));
     }
 
