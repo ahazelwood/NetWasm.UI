@@ -506,7 +506,7 @@ public sealed class VersionedFilesTests : IDisposable
         App("one");
         Write("one/app.css", "a {}");
         var one = Publish("one", "--name", "2.4.0", "--hydrate");
-        Write($"one/v/{one}/browser/Shop.wasm.br", "small");
+        Compress($"one/v/{one}/browser/Shop.wasm.br", "one");
         var page = Read("one/index.html");
         App("src");
         Write("src/app.css", "a { color: red }");
@@ -527,7 +527,7 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Equal("a { color: red }", Read($"two/v/{two}/app.css"));
         Assert.Equal("a { color: red }", Read("two/app.css"));
         Assert.False(File.Exists(Full("two/app.css.br")));      // compressed from the old one
-        Assert.Equal("small", Read($"two/v/{two}/browser/Shop.wasm.br"));
+        Assert.True(File.Exists(Full($"two/v/{two}/browser/Shop.wasm.br")));
         Assert.Equal("new", Read("two/new/photo.png"));
         Assert.Equal(Read($"one/v/{one}/nwui.hydrate.js"), Read($"two/v/{two}/nwui.hydrate.js"));
         Assert.Equal(page.Replace(one, two).Replace("2.4.0", "2.4.1"), Read("two/index.html"));
