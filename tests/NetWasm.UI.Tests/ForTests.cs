@@ -51,6 +51,30 @@ public class ForTests : RendererTest
         Assert.Equal("7,4,8,9,6", Items(Dom.Html));
     }
 
+    [Theory]
+    [InlineData("", "1,2,3,4")]             // first rows
+    [InlineData("1,2", "1,2,3,4,5")]        // added at the end
+    [InlineData("1,2", "3,4,5,1,2")]        // added in front
+    [InlineData("1,2", "1,3,4,5,2")]        // added in between
+    [InlineData("1,2,3", "4,5,6,7")]        // all replaced
+    public void New_rows_go_in_first_to_last_before_one_node(string from, string to)
+    {
+        // The other way round, each before the row that follows it, takes a browser longer.
+        static int[] Parse(string list) => list.Length == 0 ? [] : [.. list.Split(',').Select(int.Parse)];
+        var v = new ListView(Parse(from));
+        App.Mount(v, "#app");
+        Dom.Log.Clear();
+
+        Set(v, Parse(to));
+
+        Assert.Equal(to, Items(Dom.Html));
+        var inserts = Dom.Log.Where(l => l.Op == "InsertBefore").Select(l => l.Detail.Split(" before ")).ToList();
+        Assert.Equal(Parse(to).Except(Parse(from)).Count(), inserts.Count);
+        Assert.Single(inserts.Select(i => i[1]).Distinct());
+        var ids = inserts.Select(i => int.Parse(i[0])).ToList();
+        Assert.Equal(Dom.Nodes[ids[0]].Parent!.Children.Select(n => n.Id).Where(ids.Contains), ids);
+    }
+
     private sealed class Host(Func<Node> build) : Component
     {
         protected override Node Build() => build();

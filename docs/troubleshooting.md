@@ -68,6 +68,9 @@ Use `UserTime.Now` and `UserTime.Today`. See [Show times in the user's time zone
 - **`NWUI005` next to `CS0246` at a tag.** A tag that starts with an upper-case letter is a
   component, and no component of that name exists. Write an HTML element in lower case (`<div>`),
   or use the component name the error suggests.
+- **`NWUI007` at a lower-case tag.** `<stepper>` is an unknown element to the browser, not your
+  `Stepper` component. Write `<Stepper>`. If you do mean an element of your own, give its name a
+  hyphen, as custom elements need one.
 - **`CS0619` at an `@on…` attribute.** The value returns a delegate that isn't a handler for that
   event. Return an `Action` or `Action<DomEvent>`, or the type of the component's event; or end the
   value with `;` to run it on each event. See [Code as a handler](templates.md#code-as-a-handler).

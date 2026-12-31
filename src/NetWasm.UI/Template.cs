@@ -616,8 +616,8 @@ public sealed class TemplateInstance : IDisposable
         return this;
     }
 
-    /// <summary>Binds a <c>&lt;!--$--&gt;</c> hole to reactive text.</summary>
-    public TemplateInstance Text(int hole, Func<string> text)
+    /// <summary>Binds a <c>&lt;!--$--&gt;</c> hole to reactive text; <c>null</c> is shown as no text.</summary>
+    public TemplateInstance Text(int hole, Func<string?> text)
     {
         _ = new TextBinding(Expect(hole, Template.TextHole, "a text hole ('<!--$-->')"), text);
         return this;
