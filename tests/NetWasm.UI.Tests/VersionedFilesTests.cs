@@ -131,9 +131,10 @@ public sealed class VersionedFilesTests : IDisposable
         const string Help = "<html><head><link rel=\"stylesheet\" href=\"../app.css\"></head><body><script type=\"module\">import { open } from \"../browser/Shop.mjs\"; open();</script></body></html>";
         App("site");
         Write("site/help/index.html", Help);
-        var (app, v) = (Read("site/app.mjs"), Publish("site", "--hydrate", "--name", "2.4.1"));
+        var (app, v) = (Read("site/app.mjs"), Publish("site", "--hydrate", "--name", "2.4.1", "--include", "private"));
         Assert.NotEqual(app, Read("site/app.mjs"));
         Assert.Contains("nwui.recover.js", Read("site/index.html"));
+        Assert.Contains("nwui-files", Read("site/index.html"));
 
         // What the publish does before this: the app is written again, and so are files that aren't there. The page has what the
         // last publish put in it.
