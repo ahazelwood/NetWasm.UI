@@ -303,7 +303,8 @@ var files = new StaticFileOptions
     ContentTypeProvider = types,
     // See "Caching" below.
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
-        file.Context.Request.Path.StartsWithSegments("/v") ? "public, max-age=31536000, immutable" : "no-cache",
+        file.Context.Response.StatusCode < 400 && file.Context.Request.Path.StartsWithSegments("/v")
+            ? "public, max-age=31536000, immutable" : "no-cache",
 };
 app.UseResponseCompression();
 app.UseDefaultFiles();
@@ -487,7 +488,7 @@ location / { try_files $uri /index.html; }
         <rule name="App pages">
           <match url="^(?!v/)" />
           <conditions><add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" /></conditions>
-          <action type="Rewrite" url="/index.html" />
+          <action type="Rewrite" url="index.html" />
         </rule>
       </rules>
     </rewrite>
@@ -503,7 +504,9 @@ location / { try_files $uri /index.html; }
 ```shell
 # Amazon S3, where each file gets its header when it is uploaded
 aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
-aws s3 sync out s3://BUCKET --exclude "v/*" --exclude nwui.version.txt --cache-control no-cache
+# cp and not sync, which skips a page of the same size that isn't newer than the one online.
+aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include "*.html" --exclude "v/*" --cache-control no-cache
 aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
 ```
 
