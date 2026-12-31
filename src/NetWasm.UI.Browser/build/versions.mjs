@@ -5,7 +5,7 @@
 //
 //   node versions.mjs --dir <publish dir> [--html index.html] [--base /app/] [--include <file or folder>]... [--hydrate]
 //                     [--no-recover] [--name 1.4.*]
-//                     [--previous <folder of the last publish> [--keep-days 14] [--keep-max 3]]
+//                     [--previous <folder of the last publish> [--keep-days 14] [--keep-max 10]]
 //   node versions.mjs --dir <published folder> --rollback <version or its name>
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
@@ -230,10 +230,12 @@ function keptVersions(a, dir, current, now) {
   }
 
   const days = wholeNumber(a["keep-days"], "NetWasmUIKeepVersionsDays", 14);
-  const max = wholeNumber(a["keep-max"], "NetWasmUIKeepVersionsMax", 3);
+  const max = wholeNumber(a["keep-max"], "NetWasmUIKeepVersionsMax", 10);
   const list = readList(previous);
   if (list === null) {
-    console.log(`NetWasm.UI versions: no earlier version in ${previous}.`);
+    // A wrong path would else go unnoticed until an open page needs a file of its version.
+    if (existsSync(previous)) console.log(`NetWasm.UI versions: no earlier version in ${previous}.`);
+    else warn(`the folder of the last publish, '${previous}', doesn't exist, so no older version stays online. For a first deployment that is fine. NetWasmUIPreviousPublish is relative to the project's folder.`);
     return { kept: [], previous };
   }
 

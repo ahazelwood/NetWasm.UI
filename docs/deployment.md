@@ -566,14 +566,14 @@ A page that is open during a deployment may still need a lazy piece or a worker 
 publishing the folder of the last publish, and it keeps that version beside the new one:
 
 ```shell
-dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish=out/current
+dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish="$PWD/out/current"
 ```
 
 | Property | Default | |
 |---|---|---|
-| `NetWasmUIPreviousPublish` | | The folder of the last publish, relative to the project (for an ASP.NET Core server, its `client` folder). Not the folder you publish to. |
+| `NetWasmUIPreviousPublish` | | The folder of the last publish; for an ASP.NET Core server, the `client` folder in it. Use a full path: another one starts at the folder of the client's project, while `-o` starts where you run the command. If the folder doesn't exist, publishing warns. Not the folder you publish to. |
 | `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
-| `NetWasmUIKeepVersionsMax` | `3` | How many older versions stay. |
+| `NetWasmUIKeepVersionsMax` | `10` | How many older versions stay. If you deploy so often that this is less than a day, raise it. |
 
 Versions are removed when you publish, not by a timer. In CI, download the last deployment's files first, or keep them as
 a build artifact. New visits always get the current version; server operations must
