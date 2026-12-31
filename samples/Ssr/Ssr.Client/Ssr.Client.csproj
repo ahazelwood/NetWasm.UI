@@ -35,6 +35,11 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <NetWasmUIVersionedFiles>true</NetWasmUIVersionedFiles>
   </PropertyGroup>
-  <!-- Preload tags and versioned files, as the NwUi.Browser package adds them for consumers. -->
+  <!-- No preload tags, as before: when a page takes long, WebKit warns that a preloaded file wasn't used, and the browser tests
+       of this sample allow no warning. -->
+  <PropertyGroup>
+    <NetWasmUIPreload>false</NetWasmUIPreload>
+  </PropertyGroup>
+  <!-- Versioned files, as the NwUi.Browser package adds them for consumers. -->
   <Import Project="..\..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
 </Project>
