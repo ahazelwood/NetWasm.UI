@@ -432,6 +432,10 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
   doesn't have the new version yet, for its files. The app then doesn't start. Put the new `v/<version>/` on every server
   before any of them gets the new pages, have the load balancer keep each visitor on one server, or switch all servers at
   once. Build once, and deploy that build to all of them.
+- **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
+  that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
+- **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
+  the old version.
 
 `MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
