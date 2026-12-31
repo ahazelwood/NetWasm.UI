@@ -500,6 +500,139 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Contains("content=\"2.4.1\"", Read("four/index.html"));
     }
 
+    [Fact]
+    public void Changed_files_make_a_version_with_the_app_and_pages_of_the_last_publish()
+    {
+        App("one");
+        Write("one/app.css", "a {}");
+        var one = Publish("one", "--name", "2.4.0", "--hydrate");
+        Compress($"one/v/{one}/browser/Shop.wasm.br", "one");
+        var page = Read("one/index.html");
+        App("src");
+        Write("src/app.css", "a { color: red }");
+        Write("src/new/photo.png", "new");
+        Write("src/v/404.html", "not found");
+        Write("src/index.html", "<p>needs a normal publish</p>");
+        Write("src/files.txt", string.Join('\n', new[] { "app.css", "app.mjs", "part.js", @"new\photo.png", "index.html", "browser/Shop.wasm", "v/404.html" }
+            .Select(f => Full("src/" + f.Replace('\\', '/')) + "|" + f)));
+        string[] files = ["--files", Full("src/files.txt"), "--previous", Full("one")];
+        var (code, output) = Versions(["--dir", Full("two"), "--name", "2.4.1", .. files]);
+        Assert.True(code == 0, output);
+        Assert.Contains("changed app.css, new/photo.png, v/404.html.", output);
+        Assert.Equal("not found", Read("two/v/404.html"));
+
+        var two = Lines("two")[0].Split(' ')[0];
+        Assert.NotEqual(one, two);
+        Assert.StartsWith(one, Lines("two")[1]);
+        Assert.Equal("a { color: red }", Read($"two/v/{two}/app.css"));
+        Assert.Equal("a { color: red }", Read("two/app.css"));
+        Assert.False(File.Exists(Full("two/app.css.br")));      // compressed from the old one
+        Assert.True(File.Exists(Full($"two/v/{two}/browser/Shop.wasm.br")));
+        Assert.Equal("new", Read("two/new/photo.png"));
+        Assert.Equal(Read($"one/v/{one}/nwui.hydrate.js"), Read($"two/v/{two}/nwui.hydrate.js"));
+        Assert.Equal(page.Replace(one, two).Replace("2.4.0", "2.4.1"), Read("two/index.html"));
+        Assert.Equal(page, Read("one/index.html"));
+        Assert.Contains($"/v/{two}/browser/Shop.mjs", Read("two/app.mjs"));
+
+        // A page for missing files comes along, listed or not, and is no change by itself.
+        (code, output) = Versions(["--dir", Full("same"), "--files", Full("src/files.txt"), "--previous", Full("two")]);
+        Assert.True(code == 0, output);
+        Assert.Contains("no file changed", output);
+        Write("src/none.txt", "");
+        (code, output) = Versions(["--dir", Full("none"), "--files", Full("src/none.txt"), "--previous", Full("two")]);
+        Assert.True(code == 0, output);
+        Assert.Equal("not found", Read("none/v/404.html"));
+
+        // The same as publishing all of it again, and a version to go back from.
+        App("whole");
+        Write("whole/app.css", "a { color: red }");
+        Assert.Equal(two, Publish("whole", "--hydrate"));
+        (code, output) = Versions(["--dir", Full("two"), "--rollback", "2.4.0"]);
+        Assert.True(code == 0, output);
+        Assert.Equal(page, Read("two/index.html"));
+
+        // Only a file that keeps its URL: no new version.
+        Write("src/photo.txt", Full("src/new/photo.png") + "|photo.png");
+        (code, output) = Versions(["--dir", Full("three"), "--files", Full("src/photo.txt"), "--previous", Full("one")]);
+        Assert.True(code == 0, output);
+        Assert.Equal([one], Lines("three"));
+        Assert.True(File.Exists(Full("three/photo.png")));
+    }
+
+    // As on a server whose "current" points at the last release.
+    [Fact]
+    public void A_last_publish_behind_a_link_is_only_read()
+    {
+        App("releases/5");
+        Write("shared/photo.png", "old");
+        var one = Publish("releases/5");
+        try
+        {
+            Directory.CreateSymbolicLink(Full("current"), Full("releases/5"));
+            Directory.CreateSymbolicLink(Full("releases/5/photos"), Full("shared"));
+        }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException)
+        {
+            // Windows needs a permission to make links; a junction needs none.
+            if (!Directory.Exists(Full("current")))
+            {
+                Assert.Equal(0, Run("cmd", ["/c", "mklink", "/J", Full("current"), Full("releases/5")]).Code);
+            }
+
+            Assert.Equal(0, Run("cmd", ["/c", "mklink", "/J", Full("releases/5/photos"), Full("shared")]).Code);
+        }
+
+        var before = Files("releases/5");
+        Write("new.css", "a { color: red }");
+        Write("list.txt", Full("new.css") + "|app.css\n" + Full("new.css") + "|photos/photo.png");
+        var two = Publish("releases/6", "--files", Full("list.txt"), "--previous", Full("current"));
+        Assert.NotEqual(one, two);
+        Assert.Equal(before, Files("releases/5"));
+        Assert.Equal("old", Read("shared/photo.png"));
+        Assert.Equal("a { color: red }", Read("releases/6/photos/photo.png"));
+        Assert.Equal("one", Read($"releases/6/v/{one}/browser/Shop.wasm"));
+
+        Fails("two separate folders", "--dir", Full("releases/5/x"), "--files", Full("list.txt"), "--previous", Full("current"));
+        // The links first: deleting the test's folder must not follow them.
+        Directory.Delete(Full("current"));
+        Directory.Delete(Full("releases/5/photos"));
+    }
+
+    [Fact]
+    public void A_tag_the_app_prerendered_makes_no_new_version()
+    {
+        App("one");
+        Write("one/extra.js", "1");
+        var one = Publish("one");
+        var page = Read("one/index.html").Replace("<div id=\"app\">", "<div id=\"app\"><!--nwui:prerender--><script src=\"/extra.js\"></script><!--/nwui:prerender-->");
+        Write("one/index.html", page);
+        Write("list.txt", Full("one/extra.js") + "|extra.js");
+        Assert.Equal(one, Publish("two", "--files", Full("list.txt"), "--previous", Full("one")));
+        Assert.Equal(page, Read("two/index.html"));
+    }
+
+    [Fact]
+    public void Changed_files_that_cannot_be_published_leave_nothing_behind()
+    {
+        App("plain");
+        App("one");
+        Publish("one");
+        Write("full/mine.txt", "x");
+        Write("list.txt", Full("plain/app.css") + "|app.css");
+        Fails("has no nwui.version.txt", "--dir", Full("two"), "--files", Full("list.txt"), "--previous", Full("plain"));
+        Fails("is not empty", "--dir", Full("full"), "--files", Full("list.txt"), "--previous", Full("one"));
+        Fails("two separate folders", "--dir", Full("one/two"), "--files", Full("list.txt"), "--previous", Full("one"));
+        Write("list.txt", Full("plain/app.css") + "|../app.css");
+        Fails("is outside the publish folder", "--dir", Full("two"), "--files", Full("list.txt"), "--previous", Full("one"));
+        Write("list.txt", Full("plain/app.css") + "|v/app.css");
+        Fails("a folder 'v' of its own", "--dir", Full("two"), "--files", Full("list.txt"), "--previous", Full("one"));
+        // Found after the copy: it is removed again.
+        Write("list.txt", Full("plain/app.css") + "|app.css");
+        Fails("names no file or folder", "--dir", Full("two"), "--files", Full("list.txt"), "--previous", Full("one"), "--include", "missing");
+        Assert.False(Directory.Exists(Full("two")));
+        Assert.Equal("x", Read("full/mine.txt"));
+    }
+
     [Theory]
     [InlineData("../../outside", "has no version '../../outside'")]
     [InlineData("0123456789abcdef", "has no version '0123456789abcdef'")]
@@ -587,6 +720,130 @@ public sealed class VersionedFilesTests : IDisposable
             Assert.DoesNotContain(one, Read("client/out 1/app.mjs"));
             Assert.Equal(one, Publish("client/out 1", "--include", "private"));
         }
+    }
+
+    [Fact]
+    public void The_target_for_changed_files_takes_the_ones_the_project_publishes()
+    {
+        var targets = Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build", "NetWasm.UI.Versions.targets");
+        Write("client/Shop.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup>
+                <Content Include="styles/app.css" Link="app.css" CopyToPublishDirectory="PreserveNewest" />
+                <None Update="notes.txt" CopyToPublishDirectory="Always" />
+                <None Update="data.json" CopyToOutputDirectory="PreserveNewest" />
+                <None Update="own.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+                <Content Include="secret.txt" />
+              </ItemGroup>
+              <Import Project="{targets}" />
+            </Project>
+            """);
+        Write("client/styles/app.css", "a { color: red }");
+        Write("client/notes.txt", "notes");
+        Write("client/data.json", "{}");
+        Write("client/own.txt", "not published");
+        Write("client/secret.txt", "not published");
+        Write("client/Broken.cs", "this does not compile");
+        App("last");
+        var one = Publish("last");
+        string[] msbuild = ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIPublishFiles", "-p:PublishDir=../new/"];
+        var (code, output) = Run("dotnet", msbuild);
+        Assert.NotEqual(0, code);
+        Assert.Contains("Set the folder of the last publish", output);
+
+        (code, output) = Run("dotnet", [.. msbuild, "-p:NetWasmUIPreviousPublish=../last"]);
+        Assert.True(code == 0, output);
+        Assert.StartsWith(one, Lines("new")[1]);
+        Assert.Equal("a { color: red }", Read($"new/v/{Lines("new")[0]}/app.css"));
+        Assert.Equal("notes", Read("new/notes.txt"));
+        Assert.Equal("{}", Read("new/data.json"));
+        Assert.False(File.Exists(Full("new/own.txt")));
+        Assert.False(File.Exists(Full("new/secret.txt")));
+    }
+
+    [Fact]
+    public void The_target_for_changed_files_runs_the_build_steps_that_make_files()
+    {
+        var build = Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "build", "NetWasm.UI.Versions.targets");
+        var assets = Path.Combine(RepoRoot(), "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
+        Write("client/Shop.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <NetWasmUIPublishFilesDependsOn>$(NetWasmUIPublishFilesDependsOn);MakeStyles</NetWasmUIPublishFilesDependsOn>
+                <NwUiPrepareAssetsDependsOn>$(NwUiPrepareAssetsDependsOn);MakeAsset</NwUiPrepareAssetsDependsOn>
+              </PropertyGroup>
+              <ItemGroup>
+                <Content Include="twice.css" CopyToPublishDirectory="PreserveNewest" />
+                <Content Include="real.css" CopyToPublishDirectory="PreserveNewest" />
+                <NwUiAsset Include="own.css" />
+                <NwUiAsset Include="part.mjs" Module="part" />
+                <NetWasmJavaScriptModule Include="clock.mjs" Module="clock" />
+                <NetWasmJavaScriptModule Include="host.mjs" Module="host" HostSupplied="true" />
+                <NetWasmJavaScriptModule Include="old.mjs" Module="old" />
+              </ItemGroup>
+              <Target Name="MakeStyles">
+                <Error Condition="'$(Broken)' == 'true'" Text="the stylesheet does not compile" />
+                <Copy SourceFiles="styles/app.scss" DestinationFiles="obj/made/app.css" SkipUnchangedFiles="false" />
+                <ItemGroup>
+                  <NetWasmSiteFile Include="obj/made/app.css" SitePath="app.css" />
+                  <NetWasmSiteFile Include="twice.css" SitePath="twice.css" />
+                  <NetWasmSiteFile Include="fallback.css" SitePath="real.css" Fallback="true" />
+                </ItemGroup>
+              </Target>
+              <Target Name="MakeAsset">
+                <Copy SourceFiles="styles/app.scss" DestinationFiles="obj/made/scoped.css" />
+                <ItemGroup><NwUiAsset Include="obj/made/scoped.css" AssetPath="Shop.styles.css" /></ItemGroup>
+              </Target>
+              <Import Project="{assets}" />
+              <Import Project="{build}" />
+            </Project>
+            """);
+        foreach (var file in new[] { "twice.css", "real.css", "own.css", "fallback.css", "part.mjs", "clock.mjs", "host.mjs", "old.mjs" })
+        {
+            Write("client/" + file, file);
+        }
+
+        Write("client/styles/app.scss", "a { color: red }");
+        Write("client/Broken.cs", "this does not compile");
+        App("last");
+        Write("last/app.css", "a {}");
+        var one = Publish("last");
+        Compress("last/app.css.br", "a {}");
+        File.SetLastWriteTimeUtc(Full("client/old.mjs"), DateTime.UtcNow.AddDays(-1));
+        foreach (var file in new[] { "part.mjs", "clock.mjs", "host.mjs" })
+        {
+            File.SetLastWriteTimeUtc(Full("client/" + file), DateTime.UtcNow.AddMinutes(1));
+        }
+
+        string[] msbuild = ["msbuild", Full("client/Shop.csproj"), "-nologo", "-t:NetWasmUIPublishFiles"];
+
+        // A step that fails leaves no half of a publish.
+        var (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../new/", "-p:NetWasmUIPreviousPublish=../last", "-p:Broken=true"]);
+        Assert.NotEqual(0, code);
+        Assert.Contains("the stylesheet does not compile", output);
+        Assert.False(Directory.Exists(Full("new")));
+
+        (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../new/", "-p:NetWasmUIPreviousPublish=../last"]);
+        Assert.True(code == 0, output);
+        var two = Lines("new")[0];
+        Assert.StartsWith(one, Lines("new")[1]);
+        Assert.Equal("a { color: red }", Read($"new/v/{two}/app.css"));
+        Assert.False(File.Exists(Full("new/app.css.br")));
+        Assert.Equal("own.css", Read("new/_content/Shop/own.css"));
+        Assert.Equal("a { color: red }", Read("new/_content/Shop/Shop.styles.css"));
+        Assert.Equal("twice.css", Read("new/twice.css"));
+        Assert.Equal("real.css", Read("new/real.css"));
+        Assert.Contains("warning", output);
+        Assert.Contains("clock.mjs, part.mjs changed after the last publish", output);
+        Assert.False(File.Exists(Full("new/clock.mjs")));
+
+        // Made again with the same contents: nothing to publish.
+        (code, output) = Run("dotnet", [.. msbuild, "-p:PublishDir=../same/", "-p:NetWasmUIPreviousPublish=../new"]);
+        Assert.True(code == 0, output);
+        Assert.Contains("no file changed", output);
+        Assert.Equal(two, Lines("same")[0]);
     }
 
     [Theory]
