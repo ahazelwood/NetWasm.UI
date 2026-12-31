@@ -482,6 +482,8 @@ one with status 404 for what is missing below `v/`.
 # Netlify: a file named _headers. Other files get "max-age=0, must-revalidate" by themselves.
 /v/*
   Cache-Control: public, max-age=31536000, immutable
+/nwui.recover.js
+  Cache-Control: public, max-age=86400
 ```
 
 If Netlify's `_redirects` has `/* /index.html 200`, put `/v/* /404.html 404` on a line before it.
