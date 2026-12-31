@@ -241,6 +241,23 @@ public class AppVersionTests
     }
 
     [Fact]
+    public void The_notice_control_asks_every_hour_by_default() =>
+        Assert.Equal(TimeSpan.FromHours(1), new VersionNotice().Interval);
+
+    [Fact]
+    public void A_user_can_put_the_notice_off()
+    {
+        using var r = TestRenderer.Render(new AssetTemplates.NoticeLater());
+        r.DeployNewVersion();
+        Assert.Contains("A new version is online.", r.Find(".nwui-version-notice").Text, StringComparison.Ordinal);
+        r.Click(r.Find("#later"));
+        Assert.Empty(r.FindAll(".nwui-version-notice"));
+        r.DeployNewVersion();
+        Assert.Empty(r.FindAll(".nwui-version-notice"));
+        Assert.Equal(0, r.Reloads);
+    }
+
+    [Fact]
     public async Task The_notice_control_is_empty_in_a_server_render()
     {
         var html = (await ServerRenderer.RenderAsync(() => new VersionNotice())).Html;

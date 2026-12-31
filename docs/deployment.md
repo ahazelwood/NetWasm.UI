@@ -561,7 +561,25 @@ online, so parts of the app may fail to load.
 </VersionNotice>
 ```
 
-- It checks when the page is seen again. With an `Interval` it also asks meanwhile.
+- It checks when the page is seen again, and every hour meanwhile. `Interval` changes the hour.
+- **A "Later" button** takes the notice away, until the page is loaded again:
+
+```razor
+<main>
+    @if (!later.Value) {
+        <VersionNotice>
+            A new version is online.
+            <button @onclick="AppVersion.Reload">Reload</button>
+            <button @onclick="() => later.Value = true">Later</button>
+        </VersionNotice>
+    }
+</main>
+
+@code {
+    private readonly Signal<bool> later = new(false);
+}
+```
+
 - The message is in a `<div class="nwui-version-notice">`, which gets the tag's `class`, `id` and other attributes too. It has
   no style of its own. For a bar at the bottom of the window, as Blazor's error message:
 

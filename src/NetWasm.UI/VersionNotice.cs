@@ -5,7 +5,7 @@ namespace NetWasm.UI;
 
 /// <summary>
 /// Tells the user that another version of the app is online, in a message the app can write itself. It checks as
-/// <see cref="AppVersion.Watch"/> does, and shows nothing until there is another version. Put one in the root component:
+/// <see cref="AppVersion.Watch"/> does, also every hour, and shows nothing until there is another version. Put one in the root component:
 /// <c>&lt;VersionNotice /&gt;</c>
 /// </summary>
 /// <remarks>
@@ -14,8 +14,11 @@ namespace NetWasm.UI;
 /// </remarks>
 public sealed class VersionNotice : Component
 {
-    /// <summary>How often to check while the page is seen, as <see cref="AppVersion.Watch"/> takes it. Null: when it is seen again.</summary>
-    public TimeSpan? Interval { get; set; }
+    /// <summary>
+    /// How often to check while the page is seen, as <see cref="AppVersion.Watch"/> takes it: every hour by default, for a page
+    /// that is always in view, such as a dashboard. Null: only when the page is seen again.
+    /// </summary>
+    public TimeSpan? Interval { get; set; } = new TimeSpan(1, 0, 0);
 
     /// <summary>
     /// The message and its buttons, such as one that calls <see cref="AppVersion.Reload"/>. By default
