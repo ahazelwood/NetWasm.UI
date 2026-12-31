@@ -11,9 +11,9 @@ namespace NetWasm.UI;
 internal sealed class TextBinding : Effect
 {
     private readonly int id;
-    private readonly Func<string> text;
+    private readonly Func<string?> text;
 
-    public TextBinding(int id, Func<string> text)
+    public TextBinding(int id, Func<string?> text)
     {
         this.id = id;
         this.text = text;

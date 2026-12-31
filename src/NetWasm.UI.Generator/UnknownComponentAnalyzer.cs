@@ -12,10 +12,11 @@ namespace NetWasm.UI.Generator;
 /// <summary>
 /// <c>NWUI005</c>: a capitalized tag in a <c>.nwui</c> template names no component, and the tag looks like a case
 /// mistake (<c>&lt;Div&gt;</c>, <c>&lt;Navlink&gt;</c>) or a typo (<c>&lt;Stpper&gt;</c>). Reported at the tag, with
-/// the fix, next to the C# error that already fails the build.
+/// the fix, next to the C# error that already fails the build. <c>NWUI007</c>, a warning: a lower-case tag is no element,
+/// and a component the template sees has that name (<c>&lt;stepper&gt;</c>). The browser shows an unknown element for it.
 /// </summary>
 /// <remarks>
-/// It looks only at component tags whose type C# could not resolve, so it never fires on a build that compiles. And it
+/// <c>NWUI005</c> looks only at component tags whose type C# could not resolve, so it never fires on a build that compiles. And it
 /// stays silent if any type or using alias of that name exists anywhere (this project, generated code or any referenced
 /// assembly, in any namespace, nested or generic): then a <c>@using</c> or a namespace is what's missing, and the C#
 /// error says so.
@@ -26,10 +27,19 @@ public sealed class UnknownComponentAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor UnknownComponent = new(
         "NWUI005", "Unknown component", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor LowerCaseComponent = new(
+        "NWUI007", "Lower-case component tag", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    /// <summary>Starts a comment that names a lower-case tag that is no element (see <c>TemplateEmitter.AppendUnknownTags</c>).</summary>
+    internal const string TagComment = "//NWUI007:";
+
     /// <summary>Tags the template emitter handles itself, plus built-in components.</summary>
     private static readonly string[] BuiltIns = { "Link", "NavLink", "ErrorBoundary", "Suspense", "DynamicComponent" };
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(UnknownComponent);
+    /// <summary>Tags that are built in only with a certain attribute, so <c>NWUI005</c> doesn't suggest them.</summary>
+    private static readonly string[] AlsoBuiltIn = { "KeepAlive", "Lazy" };
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(UnknownComponent, LowerCaseComponent);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -52,7 +62,9 @@ public sealed class UnknownComponentAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (var node in tree.GetRoot(context.CancellationToken).DescendantNodes())
+        var root = tree.GetRoot(context.CancellationToken);
+        AnalyzeLowerCase(context, tree, root);
+        foreach (var node in root.DescendantNodes())
         {
             // The emitter writes a component tag as `new Tag { … }` right after a span #line that maps the type name to
             // the tag; user C# is mapped with plain #line directives instead.
@@ -89,6 +101,41 @@ public sealed class UnknownComponentAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(UnknownComponent, location, message));
             }
         }
+    }
+
+    /// <summary>Reports <c>NWUI007</c> for the tags listed at the end of the file; a template without any costs nothing.</summary>
+    private static void AnalyzeLowerCase(SemanticModelAnalysisContext context, SyntaxTree tree, SyntaxNode root)
+    {
+        ILookup<string, string>? visible = null;
+        foreach (var trivia in root.GetLastToken(includeZeroWidth: true).LeadingTrivia)
+        {
+            if (!trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.ToString() is not { } comment
+                || !comment.StartsWith(TagComment, System.StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var tag = comment.Substring(TagComment.Length);
+            visible ??= VisibleComponents(context.SemanticModel, root).ToLookup(static n => n, System.StringComparer.OrdinalIgnoreCase);
+            var names = visible[tag].Distinct().OrderBy(static n => n, System.StringComparer.Ordinal).ToList();
+            if (names.Count > 0 && TagLocation(context, tree, trivia.SpanStart, tag.Length) is { } location)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    LowerCaseComponent, location,
+                    $"<{tag}> is not an HTML, SVG or MathML element, so the browser shows an unknown element. Did you mean {Either(names)}? A component's tag starts with an upper-case letter."));
+            }
+        }
+    }
+
+    /// <summary>The components a tag in the template can name without a namespace: C#'s own lookup, inside its class.</summary>
+    private static IEnumerable<string> VisibleComponents(SemanticModel model, SyntaxNode root)
+    {
+        var type = root.DescendantNodes(static n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<TypeDeclarationSyntax>().First();
+        return model.LookupNamespacesAndTypes(type.OpenBraceToken.Span.End)
+            .Where(static s => (s is IAliasSymbol alias ? alias.Target : s) is INamedTypeSymbol t && KnownNames.IsComponent(t))
+            .Select(static s => s.Name)
+            .Concat(BuiltIns)
+            .Concat(AlsoBuiltIn);
     }
 
     /// <summary>
@@ -358,7 +405,7 @@ public sealed class UnknownComponentAnalyzer : DiagnosticAnalyzer
             Public,
         }
 
-        private static bool IsComponent(INamedTypeSymbol type)
+        internal static bool IsComponent(INamedTypeSymbol type)
         {
             if (type.IsAbstract || type.IsStatic)
             {

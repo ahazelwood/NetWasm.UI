@@ -39,7 +39,22 @@ internal static class ElementNames
         "msup", "mtable", "mtd", "mtext", "mtr", "munder", "munderover", "semantics",
     };
 
+    /// <summary>Elements that browsers still know, or know already, but that no message should suggest.</summary>
+    private static readonly HashSet<string> NotSuggested = new(System.StringComparer.OrdinalIgnoreCase)
+    {
+        "acronym", "applet", "basefont", "bgsound", "big", "blink", "center", "dir", "fencedframe", "font", "frame", "frameset",
+        "image", "isindex", "keygen", "listing", "marquee", "menuitem", "nobr", "noembed", "noframes", "param", "plaintext",
+        "rb", "rtc", "selectedcontent", "strike", "tt", "xmp",
+        "altGlyph", "animateColor", "hkern", "tref", "vkern", "mfenced", "mglyph", "mlabeledtr",
+    };
+
     private static readonly Dictionary<string, (string Name, string Kind)> ByName = Build();
+
+    /// <summary>
+    /// Whether <paramref name="tag"/>, in any case, is an element of HTML, SVG or MathML, or may be a custom element (it has
+    /// a hyphen).
+    /// </summary>
+    public static bool IsElement(string tag) => tag.IndexOf('-') >= 0 || ByName.ContainsKey(tag) || NotSuggested.Contains(tag);
 
     /// <summary>The element whose name equals <paramref name="tag"/> ignoring case, with "HTML", "SVG" or "MathML".</summary>
     public static bool TryFind(string tag, out string name, out string kind)

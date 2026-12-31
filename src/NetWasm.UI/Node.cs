@@ -67,7 +67,7 @@ public sealed class TextNode : Node
     {
     }
 
-    public TextNode(Func<string> text)
+    public TextNode(Func<string?> text)
         : base(Renderer.CreateText(string.Empty))
     {
         _ = new TextBinding(Id, text);
