@@ -136,12 +136,13 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         await VisitAsync("1");
         Assert.Contains(site.Requests, r => r.StartsWith("/v/", StringComparison.Ordinal));
 
-        // The same version: everything in its folder comes from the browser's cache.
+        // The same version: everything in its folder comes from the browser's cache, and so does the script before the app.
         site.Clear();
         await VisitAsync("1");
         if (KeepsFiles)
         {
             Assert.DoesNotContain(site.Requests, r => r.StartsWith("/v/", StringComparison.Ordinal));
+            Assert.DoesNotContain("/nwui.recover.js", site.Requests);
         }
 
         await Expect(page.Locator("#version")).ToHaveTextAsync("Version 1.0.1");
@@ -419,8 +420,9 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
     [Fact]
     public async Task An_old_page_from_the_cache_reloads_itself_when_its_version_is_gone()
     {
-        // The browser keeps the page but not the files it loads, as after it has cleaned up its cache.
-        site.CacheControl = path => path == "/" ? StaticSite.Forever : "no-store";
+        // The browser keeps the page and the old copy of the script that reloads it, but not the app's files, as after it has
+        // cleaned up its cache.
+        site.CacheControl = path => path == "/" ? StaticSite.Forever : path == "/nwui.recover.js" ? StaticSite.Versioned(path) : "no-store";
         site.Folder = Versioned("1");
         await VisitAsync("1");
 
@@ -517,7 +519,10 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         public void Clear() { lock (requests) { requests.Clear(); } }
 
         // What docs/deployment.md tells a host to send.
-        public static string Versioned(string path) => path.Contains("/v/", StringComparison.Ordinal) ? Forever : "no-cache";
+        public static string Versioned(string path) =>
+            path.Contains("/v/", StringComparison.Ordinal) ? Forever
+            : path.EndsWith("/nwui.recover.js", StringComparison.Ordinal) ? "public, max-age=86400"
+            : "no-cache";
 
         public void Dispose() => listener.Close();
 
