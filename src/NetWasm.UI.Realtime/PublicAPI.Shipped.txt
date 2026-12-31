@@ -11,13 +11,6 @@ NetWasm.UI.Realtime.AudienceKinds.None = 0 -> NetWasm.UI.Realtime.AudienceKinds
 NetWasm.UI.Realtime.AudienceKinds.Partition = 8 -> NetWasm.UI.Realtime.AudienceKinds
 NetWasm.UI.Realtime.AudienceKinds.User = 2 -> NetWasm.UI.Realtime.AudienceKinds
 NetWasm.UI.Realtime.IRealtimeEvent
-NetWasm.UI.Realtime.IRealtimeReceiver
-NetWasm.UI.Realtime.IRealtimeReceiver.OnConnected(string! connectionId) -> void
-NetWasm.UI.Realtime.IRealtimeReceiver.OnMessage(string! envelope) -> void
-NetWasm.UI.Realtime.IRealtimeTransport
-NetWasm.UI.Realtime.IRealtimeTransport.Connect(string! url, NetWasm.UI.ServerFunctions.ServerFormat format, NetWasm.UI.Realtime.IRealtimeReceiver! receiver) -> void
-NetWasm.UI.Realtime.IRealtimeTransport.Disconnect() -> void
-NetWasm.UI.Realtime.IRealtimeTransport.PublishAsync(string! url, NetWasm.UI.Realtime.RealtimePublication! publication, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 NetWasm.UI.Realtime.JsonEventCodec
 NetWasm.UI.Realtime.JsonEventCodec.JsonEventCodec() -> void
 NetWasm.UI.Realtime.MessagePackEventCodec
@@ -42,22 +35,29 @@ NetWasm.UI.Realtime.RealtimeOptions.Format.get -> NetWasm.UI.ServerFunctions.Ser
 NetWasm.UI.Realtime.RealtimeOptions.Path.get -> string!
 NetWasm.UI.Realtime.RealtimeOptions.Path.set -> void
 NetWasm.UI.Realtime.RealtimeOptions.Receive<T>() -> NetWasm.UI.Realtime.RealtimeOptions!
-NetWasm.UI.Realtime.RealtimeOptions.Transport.get -> NetWasm.UI.Realtime.IRealtimeTransport?
 NetWasm.UI.Realtime.RealtimeOptions.UseJson() -> NetWasm.UI.Realtime.RealtimeOptions!
 NetWasm.UI.Realtime.RealtimeOptions.UseMessagePack() -> NetWasm.UI.Realtime.RealtimeOptions!
 NetWasm.UI.Realtime.RealtimeOptions.UseSse() -> NetWasm.UI.Realtime.RealtimeOptions!
-NetWasm.UI.Realtime.RealtimeOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeTransport! transport) -> NetWasm.UI.Realtime.RealtimeOptions!
-NetWasm.UI.Realtime.RealtimePublication
-NetWasm.UI.Realtime.RealtimePublication.ConnectionId.get -> string?
-NetWasm.UI.Realtime.RealtimePublication.EventId.get -> string!
-NetWasm.UI.Realtime.RealtimePublication.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
-NetWasm.UI.Realtime.RealtimePublication.Payload.get -> byte[]!
-NetWasm.UI.Realtime.RealtimePublication.Signature.get -> string!
-NetWasm.UI.Realtime.RealtimePublication.To.get -> NetWasm.UI.Realtime.Audience
 NetWasm.UI.Realtime.RealtimePublishException
 NetWasm.UI.Realtime.RealtimePublishException.RealtimePublishException(int statusCode) -> void
 NetWasm.UI.Realtime.RealtimePublishException.StatusCode.get -> int
 NetWasm.UI.Realtime.RealtimeReconnected
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver.OnConnected(string! connectionId) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver.OnMessage(string! envelope) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.Connect(string! url, NetWasm.UI.ServerFunctions.ServerFormat format, NetWasm.UI.Realtime.IRealtimeReceiver! receiver) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.Disconnect() -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.PublishAsync(string! url, NetWasm.UI.Realtime.RealtimePublication! publication, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimeOptions.Transport.get -> NetWasm.UI.Realtime.IRealtimeTransport?
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimeOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeTransport! transport) -> NetWasm.UI.Realtime.RealtimeOptions!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.ConnectionId.get -> string?
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.EventId.get -> string!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Payload.get -> byte[]!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Signature.get -> string!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.To.get -> NetWasm.UI.Realtime.Audience
 abstract NetWasm.UI.Realtime.JsonEventCodec.Read(ref System.Text.Json.Utf8JsonReader reader) -> object?
 abstract NetWasm.UI.Realtime.JsonEventCodec.Write(System.Text.Json.Utf8JsonWriter! writer, object! value) -> void
 abstract NetWasm.UI.Realtime.MessagePackEventCodec.Read(ref NetWasm.UI.ServerFunctions.MessagePackReader reader) -> object?
