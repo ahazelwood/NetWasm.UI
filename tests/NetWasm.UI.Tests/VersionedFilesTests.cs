@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using Microsoft.AspNetCore.Builder;
 
 namespace NetWasm.UI.Tests;
 
@@ -313,6 +314,18 @@ public sealed class VersionedFilesTests : IDisposable
             Assert.Equal(one, Publish("client/out 1", "--include", "private"));
         }
     }
+
+    [Theory]
+    [InlineData("/v/0123456789abcdef/app.mjs", true)]
+    [InlineData("/v/0123456789abcdef/", false)]
+    [InlineData("/v/0123456789abcdef", false)]
+    [InlineData("/v/0123456789ABCDEF/app.mjs", false)]
+    [InlineData("/v/0123456789abcde/app.mjs", false)]
+    [InlineData("/v/0123456789abcdef0/app.mjs", false)]
+    [InlineData("/x/v/0123456789abcdef/app.mjs", false)]
+    [InlineData("/nwui.version.txt", false)]
+    public void Only_a_version_folder_is_kept_by_browsers(string path, bool versioned) =>
+        Assert.Equal(versioned, NetWasmUIWebApplicationExtensions.IsVersioned(path));
 
     private string Full(string path) => Path.GetFullPath(Path.Combine(root, path));
 

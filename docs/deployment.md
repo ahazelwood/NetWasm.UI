@@ -83,6 +83,10 @@ request started in parentheses:
 | Broadband: 40 ms RTT, 20 Mbit/s | 703 ms (Wasm at 550 ms) | **315 ms** (Wasm at 61 ms) |
 | 4G: 80 ms RTT, 9 Mbit/s, CPU ×2 | 1,187 ms (Wasm at 903 ms) | **558 ms** (Wasm at 108 ms) |
 
+Safari doesn't use the files preloaded with `as="fetch"`, among them the Wasm, and may download them twice
+([a WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=236009)). It then also warns that they weren't used. The app works
+all the same. If most of your visitors use Safari, measure with `NetWasmUIPreload` set to `false`.
+
 The higher the latency, the bigger the gain, because each import level costs one round-trip. Once
 the waterfall is gone, the download size is the limit, so serve Brotli (see [Hosting](#hosting)).
 
@@ -293,10 +297,19 @@ var app = builder.Build();
 var types = new FileExtensionContentTypeProvider();
 types.Mappings[".mjs"] = "text/javascript";
 types.Mappings[".wasm"] = "application/wasm";
+types.Mappings[".type-symbols"] = "application/octet-stream";
+var files = new StaticFileOptions
+{
+    ContentTypeProvider = types,
+    // See "Caching" below.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+        file.Context.Response.StatusCode < 400 && file.Context.Request.Path.StartsWithSegments("/v")
+            ? "public, max-age=31536000, immutable" : "no-cache",
+};
 app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
-app.MapFallbackToFile("index.html");
+app.UseStaticFiles(files);
+app.MapFallbackToFile("index.html", files);
 app.Run();
 ```
 
@@ -416,10 +429,18 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
   were, and removes `v/` and `nwui.version.txt`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
-- **Deploy all files before the pages**, or in one step, as most hosts do. A page that comes first points at files
-  that aren't there yet.
+- **Deploy in one step**, as most hosts do, or in this order: `v/` and the other files, then the pages, and
+  `nwui.version.txt` last. A page that comes first points at files that aren't there yet.
+- **Several servers, updated one after another:** a visitor can get the new page from one server and ask another, which
+  doesn't have the new version yet, for its files. The app then doesn't start. Put the new `v/<version>/` on every server
+  before any of them gets the new pages, have the load balancer keep each visitor on one server, or switch all servers at
+  once. Build once, and deploy that build to all of them.
+- **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
+  that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
+- **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
+  the old version.
 
-`MapNetWasmUI` sends `no-cache` for every file. On other hosts, set the headers above:
+`MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
 ```nginx
 # nginx
@@ -450,6 +471,49 @@ location / { try_files $uri /index.html; }
   "globalHeaders": { "Cache-Control": "no-cache" }
 }
 ```
+
+```xml
+<!-- IIS: web.config in the published folder. The rewrite rule needs the URL Rewrite module. -->
+<configuration>
+  <system.webServer>
+    <staticContent>
+      <remove fileExtension=".mjs" />
+      <mimeMap fileExtension=".mjs" mimeType="text/javascript" />
+      <remove fileExtension=".wasm" />
+      <mimeMap fileExtension=".wasm" mimeType="application/wasm" />
+      <remove fileExtension=".type-symbols" />
+      <mimeMap fileExtension=".type-symbols" mimeType="application/octet-stream" />
+      <clientCache cacheControlMode="DisableCache" />   <!-- sends no-cache -->
+    </staticContent>
+    <rewrite>
+      <rules>
+        <rule name="App pages">
+          <match url="^(?!v/)" />
+          <conditions><add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" /></conditions>
+          <action type="Rewrite" url="index.html" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+  <location path="v">
+    <system.webServer>
+      <staticContent><clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" /></staticContent>
+    </system.webServer>
+  </location>
+</configuration>
+```
+
+```shell
+# Amazon S3, where each file gets its header when it is uploaded
+aws s3 sync out/v s3://BUCKET/v --cache-control "public, max-age=31536000, immutable"
+# cp and not sync, which skips a page of the same size that isn't newer than the one online.
+aws s3 cp out s3://BUCKET --recursive --exclude "v/*" --exclude "*.html" --exclude nwui.version.txt --cache-control no-cache
+aws s3 cp out s3://BUCKET --recursive --exclude "*" --include "*.html" --exclude "v/*" --cache-control no-cache
+aws s3 cp out/nwui.version.txt s3://BUCKET/ --cache-control no-cache
+```
+
+With CloudFront, don't answer errors with `index.html`: that setting is for the whole site, so also for `v/`. Use a
+CloudFront function that sends addresses without a file extension to `/index.html`.
 
 A missing file below `v/` must be a 404, not `index.html`. GitHub Pages lets a browser keep every file for ten
 minutes and that can't be changed: a new version shows up after at most that time.

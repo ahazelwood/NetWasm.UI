@@ -14,6 +14,7 @@ namespace NetWasm.UI.Tests;
 public sealed class PrecompressedFilesTests : IAsyncLifetime
 {
     private static readonly string Script = string.Concat(Enumerable.Repeat("export const value = 'text';\n", 200));
+    private const string Versioned = "/v/0123456789abcdef/";
     private readonly string folder = Directory.CreateTempSubdirectory("nwui-precompressed-").FullName;
     private WebApplication app = null!;
     private HttpClient client = null!;
@@ -26,6 +27,9 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(folder, "plain.mjs"), Script);
         File.WriteAllText(Path.Combine(folder, "browser", "app.mjs"), Script);
         Compress("browser/app.mjs.br", Script);
+        Directory.CreateDirectory(Path.Combine(folder, Versioned[1..]));
+        File.WriteAllText(Path.Combine(folder, Versioned[1..], "app.mjs"), Script);
+        Compress(Versioned[1..] + "app.mjs.br", Script);
         Compress("stray.txt.br", "no file of this name without .br");
         File.WriteAllText(Path.Combine(folder, "changed.mjs"), Script);
         Compress("changed.mjs.br", Script.Replace("text", "old!", StringComparison.Ordinal));
@@ -119,6 +123,34 @@ public sealed class PrecompressedFilesTests : IAsyncLifetime
 
         using var again = await Get("/browser/app.mjs", "br", r => r.Headers.IfNoneMatch.Add(compressed.Headers.ETag!));
         Assert.Equal(HttpStatusCode.NotModified, again.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("br")]
+    [InlineData(null)]
+    public async Task A_versioned_file_is_kept_by_the_browser_and_a_missing_one_is_not(string? accept)
+    {
+        using var file = await Get(Versioned + "app.mjs", accept);
+        Assert.True(file.Headers.CacheControl!.Public);
+        Assert.Equal(TimeSpan.FromDays(365), file.Headers.CacheControl.MaxAge);
+        Assert.Contains(file.Headers.CacheControl.Extensions, e => e.Name == "immutable");
+
+        using var missing = await Get("/v/fedcba9876543210/app.mjs", accept);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.False(missing.Headers.Contains("Cache-Control"));
+
+        using var page = await Get("/", accept);
+        Assert.True(page.Headers.CacheControl!.NoCache);
+    }
+
+    [Theory]
+    [InlineData("Range", "bytes=999999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    [InlineData("If-Match", "\"other\"", HttpStatusCode.PreconditionFailed)]
+    public async Task An_error_about_a_versioned_file_is_not_kept(string header, string value, HttpStatusCode status)
+    {
+        using var response = await Get(Versioned + "app.mjs", null, r => r.Headers.TryAddWithoutValidation(header, value));
+        Assert.Equal(status, response.StatusCode);
+        Assert.True(response.Headers.CacheControl is { NoCache: true, Public: false, MaxAge: null });
     }
 
     private void Compress(string path, string text)

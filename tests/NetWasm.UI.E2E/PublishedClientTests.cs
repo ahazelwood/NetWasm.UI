@@ -21,6 +21,10 @@ public sealed class PublishedClientTests(PublishedSsrServerFixture app) : PageTe
         Assert.Contains(files, r => r.Url.EndsWith(".wasm", StringComparison.Ordinal));
         foreach (var file in files)
         {
+            // samples/Ssr publishes versioned files, which browsers keep.
+            Assert.Matches("/v/[0-9a-f]{16}/browser/", file.Url);
+            Assert.Contains("immutable", await file.HeaderValueAsync("cache-control"));
+
             // Not every browser accepts Brotli over plain http, even from localhost. Chromium does.
             var accept = await file.Request.HeaderValueAsync("accept-encoding") ?? "";
             var brotli = AppServerFixture.BrowserName == "chromium" || accept.Contains("br", StringComparison.Ordinal);
