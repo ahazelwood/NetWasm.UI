@@ -200,6 +200,18 @@ public static class TemplateRuntime
         return Html.Spread(parts);
     }
 
+    /// <summary>
+    /// <c>@if (Selected is { } item) { … } else { … }</c>, whose blocks use variables of the conditions. <paramref name="selector"/>
+    /// returns the index of the block to show and the values of the variables it uses, or null for none; the block is built
+    /// again for another value, as a row of an <c>@foreach</c> is for another item.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content Match(Func<object?[]?> selector, params Func<Node>[] branches) => new MatchedBlock(selector, branches, false);
+
+    /// <summary><see cref="Match"/> whose blocks animate out.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content AnimatedMatch(Func<object?[]?> selector, params Func<Node>[] branches) => new MatchedBlock(selector, branches, true);
+
     public static For<T, TKey> Each<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<T, Node> render)
         where TKey : notnull =>
         new(items, key, render);

@@ -113,7 +113,7 @@ internal static class CSharpScanner
     }
 
     /// <summary>
-    /// Razor implicit expression: <c>ident(.ident | ?.ident | (...) | [...])*</c>.
+    /// Razor implicit expression: <c>ident(.ident | ?.ident | !.ident | (...) | [...] | ?[...] | ![...])*</c>.
     /// <paramref name="i"/> is at the identifier start. Returns the end index, or -1 on unbalanced brackets.
     /// </summary>
     public static int ScanImplicit(string s, int i)
@@ -141,6 +141,17 @@ internal static class CSharpScanner
             else if (c == '!' && i + 2 < s.Length && s[i + 1] == '.' && IsIdentStart(s[i + 2]))
             {
                 i = ScanIdent(s, i + 2);
+            }
+            else if (c is '?' or '!' && i + 1 < s.Length && s[i + 1] == '[')
+            {
+                // 'items?[0]'. Without a closing bracket, or with nothing in the brackets, it is text after the expression.
+                var end = SkipBalanced(s, i + 1);
+                if (end < 0 || s.Substring(i + 2, end - i - 3).Trim().Length == 0)
+                {
+                    break;
+                }
+
+                i = end;
             }
             else
             {
