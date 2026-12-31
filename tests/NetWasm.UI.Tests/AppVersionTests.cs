@@ -251,10 +251,16 @@ public class AppVersionTests
         using var r = TestRenderer.Render(new AssetTemplates.NoticeLater());
         r.DeployNewVersion();
         Assert.Contains("A new version is online.", r.Find(".nwui-version-notice").Text, StringComparison.Ordinal);
+        Assert.Empty(r.FindAll(".nwui-version-notice[hidden]"));
         r.Click(r.Find("#later"));
-        Assert.Empty(r.FindAll(".nwui-version-notice"));
+        Assert.Single(r.FindAll(".nwui-version-notice[hidden]"));
         r.DeployNewVersion();
-        Assert.Empty(r.FindAll(".nwui-version-notice"));
+        Assert.Single(r.FindAll(".nwui-version-notice[hidden]"));
+
+        // Parts of the app may fail now, so it is shown again.
+        r.DeployNewVersion(required: true);
+        Assert.Single(r.FindAll(".nwui-version-notice"));
+        Assert.Empty(r.FindAll(".nwui-version-notice[hidden]"));
         Assert.Equal(0, r.Reloads);
     }
 

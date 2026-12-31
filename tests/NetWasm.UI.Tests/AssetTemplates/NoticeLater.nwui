@@ -1,12 +1,10 @@
 @* The "Later" button of docs/deployment.md. *@
 <main>
-    @if (!later.Value) {
-        <VersionNotice>
-            A new version is online.
-            <button @onclick="AppVersion.Reload">Reload</button>
-            <button id="later" @onclick="() => later.Value = true">Later</button>
-        </VersionNotice>
-    }
+    <VersionNotice hidden="@(later.Value && !AppVersion.UpdateRequired.Value)">
+        A new version is online.
+        <button @onclick="AppVersion.Reload">Reload</button>
+        <button id="later" @onclick="() => later.Value = true">Later</button>
+    </VersionNotice>
 </main>
 
 @code {

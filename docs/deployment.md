@@ -581,18 +581,14 @@ online, so parts of the app may fail to load.
 ```
 
 - It checks when the page is seen again, and every hour meanwhile. `Interval` changes the hour.
-- **A "Later" button** takes the notice away, until the page is loaded again:
+- **A "Later" button** hides the notice until the page is loaded again, or until its version has ended:
 
 ```razor
-<main>
-    @if (!later.Value) {
-        <VersionNotice>
-            A new version is online.
-            <button @onclick="AppVersion.Reload">Reload</button>
-            <button @onclick="() => later.Value = true">Later</button>
-        </VersionNotice>
-    }
-</main>
+<VersionNotice hidden="@(later.Value && !AppVersion.UpdateRequired.Value)">
+    A new version is online.
+    <button @onclick="AppVersion.Reload">Reload</button>
+    <button @onclick="() => later.Value = true">Later</button>
+</VersionNotice>
 
 @code {
     private readonly Signal<bool> later = new(false);
