@@ -69,11 +69,13 @@
 
   <Target Name="_NetWasmUIPublishClientFiles" BeforeTargets="ComputeResolvedFilesToPublishList"
           DependsOnTargets="NetWasmUIPublishClient" Condition="'$(NetWasmUIClientProject)' != ''">
+    <!-- Always, not PreserveNewest: a client script that names a version (NetWasmUIVersionedFiles) is newer than its
+         source, so with that turned off again the published one would stay, and load a version that is gone. -->
     <ItemGroup>
       <_NwUiClientFile Include="$(_NwUiClientDir)**" />
       <ResolvedFileToPublish Include="@(_NwUiClientFile)"
                              RelativePath="$(NetWasmUIClientFolder)\%(_NwUiClientFile.RecursiveDir)%(_NwUiClientFile.Filename)%(_NwUiClientFile.Extension)"
-                             CopyToPublishDirectory="PreserveNewest" />
+                             CopyToPublishDirectory="Always" />
     </ItemGroup>
   </Target>
 
@@ -98,7 +100,7 @@
     <BrotliCompress Condition="'@(_NwUiCompressed)' != ''" FilesToCompress="@(_NwUiCompressed)" CompressionLevel="SmallestSize"
                     ToolAssembly="$(_StaticWebAssetsSdkToolAssembly)" ToolExe="$(_DotNetHostFileName)" ToolPath="$(_DotNetHostDirectory)" ContinueOnError="WarnAndContinue" />
     <ItemGroup>
-      <ResolvedFileToPublish Include="@(_NwUiCompressed)" Condition="Exists('%(FullPath)')" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="@(_NwUiCompressed)" Condition="Exists('%(FullPath)')" CopyToPublishDirectory="Always" />
     </ItemGroup>
   </Target>
 </Project>

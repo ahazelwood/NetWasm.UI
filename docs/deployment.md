@@ -428,6 +428,8 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **Images and other files in templates**: see [below](#images-and-other-files-in-templates).
 - **Files a script finds as it runs**, such as ``import(`./lang/${name}.js`)``, can't be seen. Publishing warns about
   such a script. Add the files: `<NetWasmUIVersionedFile Include="lang" />`.
+- **Turning it off again** needs no clean-up: the next publish to the same folder puts the scripts and pages back as they
+  were, and removes `v/`, `nwui.version.txt` and `nwui.recover.js`.
 - **`v/` is taken.** Publishing stops if the app has a folder `v` of its own.
 - **Deploy in one step**, as most hosts do, or in this order: `v/` and the other files, then the pages, and
   `nwui.version.txt` last. A page that comes first points at files that aren't there yet. A version
