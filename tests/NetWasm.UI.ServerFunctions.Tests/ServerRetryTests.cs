@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using NetWasm.UI.Testing;
 
 namespace NetWasm.UI.ServerFunctions.Tests;
 
@@ -257,6 +258,29 @@ public sealed class ServerRetryTests
         current = "b";
         Assert.Empty(await api.GetForecastAsync(None));
         Assert.Equal(["Bearer a", "Bearer a", "Bearer b"], tokens);
+    }
+
+    [Fact]
+    public async Task A_filter_can_send_the_apps_version_and_look_for_a_new_one_when_an_operation_has_changed()
+    {
+        using var page = TestRenderer.Render(new Blank());
+        var versions = new List<string>();
+        var error = "NotFound";
+        using var client = Client(request =>
+        {
+            versions.Add(request.Headers.GetValues("X-App-Version").Single());
+            return Error(error == "NotFound" ? 404 : 409, error);
+        }, Retry([]), new VersionFilter());
+
+        page.DeployNewVersion();
+        await Assert.ThrowsAsync<ServerFunctionException>(() => Get(client));
+        Assert.False(AppVersion.UpdateAvailable.Value);
+
+        error = "ContractMismatch";
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => Get(client));
+        Assert.Equal(ServerFunctionError.ContractMismatch, e.Error);
+        Assert.True(AppVersion.UpdateAvailable.Value);
+        Assert.Equal([AppVersion.Name!, AppVersion.Name!], versions);
     }
 
     [Fact]
@@ -579,6 +603,29 @@ public sealed class ServerRetryTests
             context.SetHeader("Authorization", "Bearer " + token());
             return next(context);
         }
+    }
+
+    // Copied into docs/server-functions.md, "Send the app's version with each call".
+    public sealed class VersionFilter : IServerClientFilter
+    {
+        public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
+        {
+            context.SetHeader("X-App-Version", AppVersion.Name ?? "development");
+            try
+            {
+                await next(context);
+            }
+            catch (ServerFunctionException e) when (e.Error == ServerFunctionError.ContractMismatch)
+            {
+                await AppVersion.CheckAsync();      // sets UpdateAvailable, for a notice
+                throw;
+            }
+        }
+    }
+
+    private sealed class Blank : Component
+    {
+        protected override Node Build() => Html.P("page");
     }
 
     private sealed class MockFilter(object? result, bool skip = false) : IServerClientFilter

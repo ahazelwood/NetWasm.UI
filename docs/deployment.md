@@ -83,6 +83,10 @@ request started in parentheses:
 | Broadband: 40 ms RTT, 20 Mbit/s | 703 ms (Wasm at 550 ms) | **315 ms** (Wasm at 61 ms) |
 | 4G: 80 ms RTT, 9 Mbit/s, CPU ×2 | 1,187 ms (Wasm at 903 ms) | **558 ms** (Wasm at 108 ms) |
 
+Safari doesn't use the files preloaded with `as="fetch"`, among them the Wasm, and may download them twice
+([a WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=236009)). It then also warns that they weren't used. The app works
+all the same. If most of your visitors use Safari, measure with `NetWasmUIPreload` set to `false`.
+
 The higher the latency, the bigger the gain, because each import level costs one round-trip. Once
 the waterfall is gone, the download size is the limit, so serve Brotli (see [Hosting](#hosting)).
 
@@ -433,6 +437,10 @@ v/3f0c1b7a9d2e4f60/      app.mjs, app.css, browser/…
 - **`nwui.recover.js`** is for a page the browser kept from before, whose version is no longer online. When its files
   fail to load, the script asks which version is online and reloads the page, once.
   `NetWasmUIVersionRecovery=false` leaves it out.
+- **The first time**, `browser/` goes away, and a page that is open then can't load its lazy pieces or workers. To avoid
+  that, leave the old `browser/` on the host for some days, and also a rule your host has for `/browser/*`.
+- **A service worker of your own** must not answer for the pages or `nwui.version.txt` from its cache, or the app stays on
+  the old version.
 
 `MapNetWasmUI` and the templates' NetWasm server send the headers above. On other hosts:
 
@@ -529,6 +537,17 @@ return Div(
 - `await CheckAsync()` asks now too, for code that is asynchronous already, for example when a
   server function answers [`ContractMismatch`](server-functions.md#keep-an-operation-for-open-pages).
 - Nothing reloads by itself. `TryAutoReload()` does it for an app where nothing can be lost, once per version.
+- **To reload when the user goes to another page**, put this in the root component, beside `Watch()`. The new version then
+  opens the new page. What the app keeps only in memory is lost.
+
+  ```csharp
+  var page = new Computed<string>(() => Router.Current!.PathName);     // doesn't change with the query
+  new Effect(() =>
+  {
+      _ = page.Value;
+      AppVersion.TryAutoReload();      // only if a check found another version
+  });
+  ```
 - A check asks for `nwui.version.txt`. `Watch` does it at most about once a minute, however many there are, and never while
   the page is hidden; `CheckAsync()` and `ReloadOr` always do. If that fails, nothing changes. Apps that don't use `AppVersion` don't download any of it.
 
@@ -556,6 +575,9 @@ Without a name of your own it is the version itself, such as `3f0c1b7a9d2e4f60`.
   not by one, and publishing the same source again changes the pages.
 - **The folder keeps its own name**, so a name used twice can't bring old files back. Publishing the same files with
   another name changes only the pages. `AppVersion.Current` is the folder's name.
+- **Everyone can read the names** in `nwui.version.txt`, also those of the kept versions: no customer or branch names.
+- **For error reports**, send the name along: `App.OnError = ex => Report(AppVersion.Name ?? "development", ex);`. For a
+  server's log, [send it with each call](server-functions.md#send-the-apps-version-with-each-call).
 
 `Name` and `Current` are null on the dev server, in an app without versioned files, and in HTML that is prerendered or that a
 server renders. For such pages, write `?? ""`: visitors would see "development" until the app starts.
