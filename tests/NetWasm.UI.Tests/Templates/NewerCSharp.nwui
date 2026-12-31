@@ -1,0 +1,47 @@
+<div>
+    <p id="first">@Rows?[0].Key!</p>
+    <p id="last">@Rows![^1].Key? [@Rows!.Length]</p>
+    <p id="name">@Selected?.Name</p>
+    <button id="rename" @onclick='Selected?.Name = "renamed"'>rename</button>
+    <button id="grow" @onclick="Selected?.Size += 2">grow</button>
+    <section>
+        @if (Selected is { } item) {
+            <h1><input value="typed" /><b>@item.Name</b></h1>
+        } else {
+            <h2>none</h2>
+        }
+    </section>
+    <aside>
+        @if (Shape is not int size) {
+            <h3>@Shape</h3>
+        } else if (size > 9 && Selected is { Size: var own }) {
+            <h4>@size and @own</h4>
+        } else {
+            <h5>@size</h5>
+        }
+    </aside>
+    <ul>
+        @foreach (var (key, value) in Rows ?? []) {
+            <li @key="key" title="@key" @onclick="@(() => Clicked = key + value)">@key: @value</li>
+        }
+    </ul>
+    <ol>
+        @foreach ((string key, var größe) in Rows ?? []) {
+            <li @key="key">@if (größe > 1) { <b>@key @größe</b> }</li>
+        }
+    </ol>
+</div>
+
+@prop int[] Numbers = [1, 2];
+@prop Func<int, int> Next = static n => n + 1;
+@prop List<string> Names = new() { "a" };
+@prop int Fixed = new(() => 7);
+
+@code {
+    [Reactive] public partial (string Key, int Value)[]? Rows { get; set; }
+    [Reactive] public partial NewerItem? Selected { get; set; }
+
+    [Reactive("none")] public partial object? Shape { get; set; }
+
+    public string Clicked { get; set => field = value.Trim(); } = "";
+}

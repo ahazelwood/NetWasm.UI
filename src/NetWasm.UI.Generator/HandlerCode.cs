@@ -99,7 +99,7 @@ internal sealed class HandlerCode
     }
 
     // The 'e' of 'x.e', 'x?.e', 'F(e: 1)' and 'new P { e = 1 }' is a member's or a parameter's name.
-    private static bool IsMemberName(IdentifierNameSyntax name) => name.Parent switch
+    internal static bool IsMemberName(IdentifierNameSyntax name) => name.Parent switch
     {
         MemberAccessExpressionSyntax m => m.Name == name,
         MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax => true,
