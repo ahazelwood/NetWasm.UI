@@ -17,7 +17,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   to `open()` and uses it needs the new `nwui.version` (docs/embedding.md).
 - `AppVersion.Name` is the running version's name, to show on a page: a hash, or your own.
   `NetWasmUIVersionName` takes `2.4.1`, or `2.4.*` to have it count up as for .NET assemblies.
-- `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 3 versions by default), and
+- `NetWasmUIPreviousPublish` keeps the last versions online beside the new one (14 days and 10 versions by default), and
   the `NetWasmUIRollback` target puts one of them back.
 - `NetWasmUIPublishFiles`, a target that publishes changed stylesheets, scripts and images as a new version with the app of
   the last publish, without compiling. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
