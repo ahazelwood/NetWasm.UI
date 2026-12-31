@@ -489,14 +489,15 @@ function publishFiles(a, dir) {
     if (at < 0) continue;
     const to = posix.normalize(line.slice(at + 1).replace(/\\/g, "/"));
     if (to.startsWith("../") || resolve(dir, to) === resolve(to)) throw new PublishError(`'${to}' is outside the publish folder.`);
-    if (to.startsWith("v/")) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
-    if (!to.startsWith("browser/") && !isPage(to)) files.push({ from: line.slice(0, at), to });
+    if (to.startsWith("v/") && to !== "v/" + NOT_FOUND) throw new PublishError(`the app has a folder 'v' of its own (${to}). Versioned files use that folder: rename yours.`);
+    if (!to.startsWith("browser/") && (!isPage(to) || to === "v/" + NOT_FOUND)) files.push({ from: line.slice(0, at), to });
   }
 
   const current = join(previous, "v", list.current);
   try {
     const versions = join(previous, "v");
     copyFolder(previous, dir, from => from === versions);
+    if (existsSync(join(versions, NOT_FOUND))) copyFolder(versions, join(dir, "v"), from => basename(from) !== NOT_FOUND);
     copyFolder(join(current, "browser"), join(dir, "browser"));
     const changed = [];
     for (const { from, to } of files) {
