@@ -623,6 +623,7 @@ steps:
     env: { GH_TOKEN: "${{ github.token }}" }
     # --event push: a pull request's branch can be called main too, and its files must not go online.
     run: |
+      mkdir -p last      # for an ASP.NET Core server last/client: publishing warns about a folder that isn't there
       id=$(gh run list --workflow deploy.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
       if [ -n "$id" ]; then gh run download "$id" --name site --dir "$PWD/last" || echo "::warning::The last publish is gone, so no older version stays."; fi
   - run: dotnet publish MyApp -c Release -o "$PWD/site" -p:NetWasmUIPreviousPublish="$PWD/last"
