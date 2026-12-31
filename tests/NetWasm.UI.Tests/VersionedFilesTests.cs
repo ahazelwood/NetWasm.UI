@@ -466,6 +466,9 @@ public sealed class VersionedFilesTests : IDisposable
 
     private string Full(string path) => Path.GetFullPath(Path.Combine(root, path));
 
+    private string[] Files(string dir) =>
+        [.. Directory.GetFiles(Full(dir), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => f + ": " + File.ReadAllText(f))];
+
     private string Read(string path) => File.ReadAllText(Full(path));
 
     private string[] Lines(string dir) => File.ReadAllLines(Full(dir + "/nwui.version.txt"));
