@@ -1,5 +1,6 @@
 @* A lazy view in a template: the panel's content is a piece of its own, fetched the first time it's shown. *@
 <aside class="help">
+    <img id="help-icon" src="~/images/help.svg" alt="" width="24" height="24">
     <Lazy piece="help">
         <div id="help">@Text</div>
         <template slot="Fallback">

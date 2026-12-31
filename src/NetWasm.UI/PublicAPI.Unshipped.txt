@@ -9,3 +9,5 @@ static NetWasm.UI.AppVersion.TryAutoReload() -> bool
 static NetWasm.UI.AppVersion.UpdateAvailable.get -> NetWasm.UI.Reactive.IReadOnlySignal<bool>!
 static NetWasm.UI.AppVersion.UpdateRequired.get -> NetWasm.UI.Reactive.IReadOnlySignal<bool>!
 static NetWasm.UI.AppVersion.Watch(System.TimeSpan? interval = null) -> System.IDisposable!
+static NetWasm.UI.Html.Asset(string! path) -> string!
+static NetWasm.UI.TemplateRuntime.AssetSet(string! value) -> string!

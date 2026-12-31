@@ -723,8 +723,14 @@ internal sealed class TemplateEmitter
 
             afterSplat |= a.Name == "@attributes";
 
+            var asset = HasAssetUrl(el, a);
+            if (asset)
+            {
+                assetAttributes.Add(a);
+            }
+
             // 'value' stays a property (as before) so it also works on <select> and after user edits.
-            if (a.IsDirective || a.Name == "value" || !IsLiteral(a))
+            if (asset || a.IsDirective || a.Name == "value" || !IsLiteral(a))
             {
                 dynamic.Attributes.Add(a);
             }
@@ -862,7 +868,7 @@ internal sealed class TemplateEmitter
                     {
                         sb.Append("__nwRow.Attr(").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(", ")
                             .Append(hole.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Literal(a.Name)).Append(", ");
-                        EmitInterpolated(a.Segments, AttrFormat);
+                        EmitAttributeText(a);
                         sb.Append("); ");
                     });
                 }
@@ -1918,10 +1924,69 @@ internal sealed class TemplateEmitter
         sb.Append(" ?? \"\")");
     }
 
+    // The attributes of native elements with an address from the app's root (src="~/logo.svg"), found by BuildTemplate. The app
+    // resolves them as it runs: only then is it known where it is served and which version it is.
+    private readonly HashSet<TAttribute> assetAttributes = new();
+
+    private static bool HasAssetUrl(TElement el, TAttribute a)
+    {
+        if (a.IsDirective || !a.HasValue || a.Segments.Count == 0)
+        {
+            return false;
+        }
+
+        if (a.Name.Equals("srcset", System.StringComparison.OrdinalIgnoreCase))
+        {
+            // Which of its addresses start with it is looked at when it is resolved.
+            return a.Segments.Exists(static s => !s.IsCode && s.Text.IndexOf("~/", System.StringComparison.Ordinal) >= 0);
+        }
+
+        var tag = el.Tag.ToLowerInvariant();
+        return !a.Segments[0].IsCode && a.Segments[0].Text.StartsWith("~/", System.StringComparison.Ordinal)
+            && a.Name.ToLowerInvariant() switch
+            {
+                "src" or "poster" => true,
+                "data" => tag == "object",
+                // Not on <a>: a link is a route of the app, or an address people keep, which a version's isn't.
+                "href" => tag is "link" or "image" or "use" or "feimage",
+                _ => false,
+            };
+    }
+
+    /// <summary>The value of an attribute that isn't a literal, as a <c>string?</c> expression.</summary>
+    private void EmitAttributeText(TAttribute a)
+    {
+        if (!assetAttributes.Contains(a))
+        {
+            EmitInterpolated(a.Segments, AttrFormat);
+            return;
+        }
+
+        sb.Append(a.Name.Equals("srcset", System.StringComparison.OrdinalIgnoreCase) ? R + "AssetSet(" : H + "Asset(");
+        if (IsLiteral(a))
+        {
+            sb.Append(Literal(LiteralValue(a)));
+        }
+        else
+        {
+            EmitInterpolated(a.Segments, AttrFormat);
+        }
+
+        sb.Append(')');
+    }
+
     private void EmitAttribute(TAttribute a)
     {
         var name = a.Name;
         var isValue = name == "value";
+        if (assetAttributes.Contains(a) && IsLiteral(a))
+        {
+            sb.Append(H).Append("Attr(").Append(Literal(name)).Append(", ");
+            EmitAttributeText(a);
+            sb.Append(')');
+            return;
+        }
+
         if (!a.HasValue)
         {
             sb.Append(H).Append("Attr(").Append(Literal(name)).Append(", \"\")");
@@ -1955,7 +2020,7 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append(H).Append(isValue ? "Value(() => " : "Attr(" + Literal(name) + ", () => ");
-        EmitInterpolated(a.Segments, AttrFormat);
+        EmitAttributeText(a);
         if (isValue)
         {
             sb.Append(" ?? \"\"");

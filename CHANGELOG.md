@@ -21,6 +21,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the `NetWasmUIRollback` target puts one of them back.
 - `NetWasmUIPublishFiles`, a target that publishes changed stylesheets, scripts and images as a new version with the app of
   the last publish, without compiling. Build steps that make such a file go in `NetWasmUIPublishFilesDependsOn`. See [Publish only changed files](docs/deployment.md#publish-only-changed-files).
+- Templates: `src="~/images/logo.svg"` is a file's address from the app's root, also for an app served under a path, and in the
+  version's folder if the project lists it as `NetWasmUIVersionedFile`. `Html.Asset` does the same in C#. An app that passes
+  its own modules to `open()` and uses one needs the new `nwui.assets` (docs/embedding.md). See
+  [Images and other files in templates](docs/deployment.md#images-and-other-files-in-templates).
 
 ## [0.25.0] - 2026-12-31
 

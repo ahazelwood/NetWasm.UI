@@ -140,7 +140,7 @@ public class PrerenderContributionTests
         const tag = (name, ...children) => ({ type: "element", tag: name, attrs: [], children });
         """;
 
-    private static (string Page, JsonElement Results) Render(string body, bool hydrate = false)
+    private static (string Page, JsonElement Results) Render(string body, bool hydrate = false, string? assets = null)
     {
         var root = RepoRoot();
         var dir = Directory.CreateTempSubdirectory("nwui-prerender-hook-").FullName;
@@ -161,6 +161,7 @@ public class PrerenderContributionTests
                 """);
             var script = Path.Combine(root, "src", "NetWasm.UI.Browser", "build", "prerender.mjs");
             string[] args = hydrate ? [Path.Combine(dir, "run.mjs"), script, dir, "--hydrate"] : [Path.Combine(dir, "run.mjs"), script, dir];
+            args = assets is null ? args : [.. args, "--assets", assets];
             var result = JsonDocument.Parse(Run("node", args)).RootElement;
             var title = result.GetProperty("title").GetString()!;
             return (result.GetProperty("html").GetString()!, JsonDocument.Parse(title.Length == 0 ? "{}" : title).RootElement.Clone());
@@ -169,6 +170,26 @@ public class PrerenderContributionTests
         {
             Directory.Delete(dir, true);
         }
+    }
+
+    /// <summary>What the browser's assets.mjs makes of these paths and srcsets, in Node as while prerendering.</summary>
+    internal static string[] BrowserAssets(IEnumerable<string> paths, IEnumerable<string> sets, string? assets)
+    {
+        var module = new Uri(Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "assets.mjs")).AbsoluteUri;
+        var (_, results) = Render(
+            $"const own = await import(\"{module}\"); el(1, \"p\"); mount(1); flush(); "
+            + $"done([...{JsonSerializer.Serialize(paths)}.map(p => own.asset(p)), ...{JsonSerializer.Serialize(sets)}.map(s => own.assetSet(s))]);",
+            assets: assets);
+        return [.. results.EnumerateArray().Select(r => r.GetString()!)];
+    }
+
+    /// <summary>What assets.mjs makes of a path in a page with a <c>base</c>, whose <c>baseURI</c> this is.</summary>
+    internal static string BrowserAsset(string path, string baseUri)
+    {
+        var module = new Uri(Path.Combine(RepoRoot(), "src", "NetWasm.UI.Browser", "assets.mjs")).AbsoluteUri;
+        return Run("node", ["--input-type=module", "-e",
+            $"globalThis.document = {{ baseURI: '{baseUri}', querySelector: s => s === 'base[href]' ? {{}} : null }}; "
+            + $"console.log((await import('{module}')).asset('{path}'));"]).Trim();
     }
 
     // The app's own raw text and escapable raw text elements, as insert targets: no node but text goes in, or the
@@ -582,7 +603,13 @@ public class PrerenderContributionTests
 
     private static string Run(string file, string[] args)
     {
-        var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var psi = new ProcessStartInfo(file)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,   // Node's, which Windows would read in the console's own
+            UseShellExecute = false,
+        };
         psi.Environment["TZ"] = "Asia/Kolkata";   // the build machine's time zone, which no page may show
         foreach (var a in args)
         {

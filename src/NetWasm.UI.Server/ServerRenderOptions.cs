@@ -11,6 +11,13 @@ public sealed class ServerRenderOptions
     /// <summary>The app's base path, as passed to <c>Router.Install</c> in the browser; null for none.</summary>
     public string? BasePath { get; set; }
 
+    /// <summary>
+    /// The client's page (index.html) the render goes into; null when the app doesn't list files as
+    /// <c>NetWasmUIVersionedFile</c>. The page says where they are, so that <c>~/</c> in a template and <c>Html.Asset</c> give the
+    /// address here that they give in the browser. <c>MapNetWasmUI</c> sets it.
+    /// </summary>
+    public string? Page { get; set; }
+
     /// <summary>App-wide services for the render, as passed to <c>App.Mount</c>; null for none.</summary>
     public Services? Services { get; set; }
 
