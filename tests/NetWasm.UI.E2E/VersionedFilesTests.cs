@@ -536,6 +536,26 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
         Assert.Empty(errors);
     }
 
+    // Only for measuring: whether a browser asks for a preloaded file again when the app needs it.
+    [Theory]
+    [InlineData("no-cache")]
+    [InlineData(StaticSite.Forever)]
+    public async Task Measure_preloaded_files_are_asked_for_once(string cache)
+    {
+        var warnings = new List<string>();
+        page.Console += (_, m) => { if (m.Type == "warning") { warnings.Add(m.Text); } };
+        site.CacheControl = path => path == "/" ? "no-cache" : cache;
+        site.Folder = builds.Build("routing");
+        await page.GotoAsync("/");
+        await page.Locator("#app:not([data-nwui-prerender]) nav a").First.WaitForAsync();
+        await page.WaitForTimeoutAsync(5000);
+        var links = await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('link[rel=preload],link[rel=modulepreload]')].map(l => l.rel + ' ' + new URL(l.href).pathname)");
+        Assert.NotEmpty(links);
+        var counts = links.Select(l => (Link: l, Count: site.Requests.Count(r => r == l.Split(' ')[1]))).ToList();
+        Assert.True(counts.All(c => c.Count == 1) && warnings.Count == 0,
+            cache + ": " + string.Join("; ", counts.Select(c => c.Count + "x " + c.Link)) + " WARNINGS " + string.Join(" | ", warnings));
+    }
+
     private static void Replace(string file, params string[] pairs)
     {
         var text = File.ReadAllText(file);
