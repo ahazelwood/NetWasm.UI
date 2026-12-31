@@ -35,4 +35,11 @@
       <NetWasmUIVersion>$(_NwUiVersionLines.Substring(0, 16))</NetWasmUIVersion>
     </PropertyGroup>
   </Target>
+
+  <!-- Off, and the last publish to this folder had them on. Before the preload links, which are of the app in browser\. -->
+  <Target Name="NetWasmUIUnversionFiles" AfterTargets="Publish" BeforeTargets="NetWasmUIInjectPreloads" DependsOnTargets="_NwUiFindVersionsNode"
+          Condition="'$(NetWasmUIVersionedFiles)' != 'true' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe') and Exists('$(PublishDir)nwui.version.txt')">
+    <Exec Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; --dir &quot;$(_NwUiVersionsDir)&quot; --off"
+          CustomErrorRegularExpression="^NetWasm\.UI versions error:" StandardOutputImportance="normal" />
+  </Target>
 </Project>
