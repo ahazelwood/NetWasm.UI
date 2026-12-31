@@ -608,13 +608,40 @@ dotnet publish -c Release -o out/new -p:NetWasmUIPreviousPublish="$PWD/out/curre
 | `NetWasmUIKeepVersionsDays` | `14` | How long a version stays, from when it was replaced. `0` keeps none. |
 | `NetWasmUIKeepVersionsMax` | `10` | How many older versions stay. If you deploy so often that this is less than a day, raise it. |
 
-Versions are removed when you publish, not by a timer. In CI, download the last deployment's files first, or keep them as
-a build artifact. New visits always get the current version; server operations must
+In CI, keep each publish as an artifact and download the last one first. In a GitHub Actions workflow `deploy.yml` that runs
+on a push to `main`:
+
+```yaml
+permissions: { contents: read, actions: read }
+concurrency: deploy      # one at a time, so each finds the publish before it
+steps:
+  - uses: actions/checkout@v4
+  - name: Get the last publish (there may be none)
+    env: { GH_TOKEN: "${{ github.token }}" }
+    # --event push: a pull request's branch can be called main too, and its files must not go online.
+    run: |
+      id=$(gh run list --workflow deploy.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+      if [ -n "$id" ]; then gh run download "$id" --name site --dir "$PWD/last" || echo "::warning::The last publish is gone, so no older version stays."; fi
+  - run: dotnet publish MyApp -c Release -o "$PWD/site" -p:NetWasmUIPreviousPublish="$PWD/last"
+  - uses: actions/upload-artifact@v4
+    with: { name: site, path: site, retention-days: 30 }
+  # Then deploy the folder site.
+```
+
+For an ASP.NET Core server, give it `$PWD/last/client`. Whoever can read the repository can download the artifact, so it must not
+have secrets. It may not be what is online: after a rollback, or a security fix you deployed another way, publish the next one with
+`NetWasmUIKeepVersionsDays=0`, or the withdrawn version comes back as an older one.
+
+The templates' NetWasm server has the client inside it: after each publish, copy the client from the server project's
+`obj/nwui-client/Release`, which every build empties, and give the next publish that copy.
+
+Versions are removed when you publish, not by a timer. New visits always get the current version; server operations must
 [stay too](server-functions.md#keep-an-operation-for-open-pages) if an older page calls them.
 
 If the app has a security problem, publish the fix with `NetWasmUIKeepVersionsDays=0`, so the new folder doesn't
 have the old version. Then delete the old `v/<version>/` on the host as well, if deploying only adds files, and empty your
-CDN's cache: it may keep that folder for a year.
+CDN's cache: it may keep that folder for a year. Publish a server to a new or empty folder: `-o` to one you used before leaves
+the old `client/v/<version>/` there.
 
 ### Go back to an earlier version
 
@@ -630,6 +657,9 @@ new version. Files that aren't versioned and the server stay as they are: roll t
 
 The pages for this are in `v/<version>/nwui.pages/`. `MapNetWasmUI` and the templates' NetWasm server never send them. If another host protects some
 pages by their path, have it refuse `/v/*/nwui.pages/*` as well.
+
+**Data in the browser stays too.** The earlier version reads what the later one wrote to `localStorage` or IndexedDB, also when
+two tabs run two versions. So only add fields, ignore those you don't know, or use a new key when the format changes.
 
 ### Compiling
 
