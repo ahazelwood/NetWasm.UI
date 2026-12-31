@@ -38,8 +38,9 @@ async function askServer() {
     if (!current) return -1;
     online = current[1];
     if (online === own) return 0;
-    const kept = lines.find(l => l.startsWith(own + " "));
-    return kept && Date.parse(kept.slice(17, 27)) > Date.now() ? 1 : 2;
+    // Publishing takes a version off the list when it removes its files. Its last day may be over before that, and this
+    // computer's clock may be wrong, so the day doesn't count here.
+    return lines.some(l => l.startsWith(own + " ")) ? 1 : 2;
   } catch {
     return -1;
   }

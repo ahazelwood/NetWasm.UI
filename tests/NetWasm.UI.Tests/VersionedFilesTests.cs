@@ -218,6 +218,40 @@ public sealed class VersionedFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_page_for_missing_files_may_be_in_v()
+    {
+        const string Missing = "<script src=\"/app.mjs\"></script>";
+        App("plain");
+        App("one");
+        Write("one/v/404.html", Missing);
+        var one = Publish("one");
+        Assert.Equal(Publish("plain"), one);        // no part of the version
+        foreach (var file in Directory.GetFiles(Full("plain"), "*", SearchOption.AllDirectories))
+        {
+            Assert.Equal(File.ReadAllText(file), Read("one/" + Path.GetRelativePath(Full("plain"), file)));
+        }
+
+        Assert.Equal(Files("plain").Length + 1, Files("one").Length);
+
+        App("two", wasm: "two");
+        Write("two/v/404.html", Missing);
+        var two = Publish("two", "--previous", Full("one"));
+        Assert.StartsWith(one, Assert.Single(Lines("two")[1..]));
+        Assert.Equal(Missing, Read("two/v/404.html"));
+
+        var (code, output) = Versions(["--dir", Full("two"), "--rollback", one]);
+        Assert.True(code == 0, output);
+        Assert.Equal(Missing, Read("two/v/404.html"));
+        Assert.False(Directory.Exists(Full("two/v/" + two)));
+
+        // Again to the same place.
+        App("one", wasm: "three");
+        Assert.NotEqual(one, Publish("one"));
+        Assert.Equal(Missing, Read("one/v/404.html"));
+        Assert.False(Directory.Exists(Full("one/v/" + one)));
+    }
+
+    [Fact]
     public void A_folder_v_of_the_app_or_no_app_is_an_error_that_changes_nothing()
     {
         App("site");
@@ -229,6 +263,10 @@ public sealed class VersionedFilesTests : IDisposable
         App("sealed", page: Page.Replace("src=\"app.mjs\"", "src=\"app.mjs\" integrity=\"sha256-x\""));
         Fails("has an integrity attribute", "--dir", Full("sealed"));
         Assert.True(Directory.Exists(Full("sealed/browser")));
+
+        Write("folder/browser/deployment.json", "{}");
+        Write("folder/v/404.html/x.txt", "x");
+        Fails("a folder 'v' of its own", "--dir", Full("folder"));
 
         Write("empty/index.html", Page);
         Fails("no app in", "--dir", Full("empty"));
@@ -351,13 +389,15 @@ public sealed class VersionedFilesTests : IDisposable
         App("src");
         Write("src/app.css", "a { color: red }");
         Write("src/new/photo.png", "new");
+        Write("src/v/404.html", "not found");
         Write("src/index.html", "<p>needs a normal publish</p>");
-        Write("src/files.txt", string.Join('\n', new[] { "app.css", "app.mjs", "part.js", @"new\photo.png", "index.html", "browser/Shop.wasm" }
+        Write("src/files.txt", string.Join('\n', new[] { "app.css", "app.mjs", "part.js", @"new\photo.png", "index.html", "browser/Shop.wasm", "v/404.html" }
             .Select(f => Full("src/" + f.Replace('\\', '/')) + "|" + f)));
         string[] files = ["--files", Full("src/files.txt"), "--previous", Full("one")];
         var (code, output) = Versions(["--dir", Full("two"), "--name", "2.4.1", .. files]);
         Assert.True(code == 0, output);
-        Assert.Contains("changed app.css, new/photo.png.", output);
+        Assert.Contains("changed app.css, new/photo.png, v/404.html.", output);
+        Assert.Equal("not found", Read("two/v/404.html"));
 
         var two = Lines("two")[0].Split(' ')[0];
         Assert.NotEqual(one, two);
@@ -371,6 +411,15 @@ public sealed class VersionedFilesTests : IDisposable
         Assert.Equal(page.Replace(one, two).Replace("2.4.0", "2.4.1"), Read("two/index.html"));
         Assert.Equal(page, Read("one/index.html"));
         Assert.Contains($"/v/{two}/browser/Shop.mjs", Read("two/app.mjs"));
+
+        // A page for missing files comes along, listed or not, and is no change by itself.
+        (code, output) = Versions(["--dir", Full("same"), "--files", Full("src/files.txt"), "--previous", Full("two")]);
+        Assert.True(code == 0, output);
+        Assert.Contains("no file changed", output);
+        Write("src/none.txt", "");
+        (code, output) = Versions(["--dir", Full("none"), "--files", Full("src/none.txt"), "--previous", Full("two")]);
+        Assert.True(code == 0, output);
+        Assert.Equal("not found", Read("none/v/404.html"));
 
         // The same as publishing all of it again, and a version to go back from.
         App("whole");
@@ -598,6 +647,7 @@ public sealed class VersionedFilesTests : IDisposable
     [InlineData("/v/0123456789abcdef/app.mjs", true)]
     [InlineData("/v/0123456789abcdef/", false)]
     [InlineData("/v/0123456789abcdef", false)]
+    [InlineData("/v/404.html", false)]
     [InlineData("/v/0123456789ABCDEF/app.mjs", false)]
     [InlineData("/v/0123456789abcde/app.mjs", false)]
     [InlineData("/v/0123456789abcdef0/app.mjs", false)]
