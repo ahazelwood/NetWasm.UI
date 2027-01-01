@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.26.0] - 2027-01-01
+
 ### Added
 
 - Versioned files: `NetWasmUIVersionedFiles=true` publishes the files a page loads into `v/<version>/`, so after a

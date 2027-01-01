@@ -8,7 +8,7 @@ changed, and every state change crosses the Wasm→JS boundary **at most once**.
 **Documentation and live examples: [netui.dev](https://netui.dev/)**
 ([source](site/): statically generated with NetWasm.UI's server renderer, with the interactive parts as a small NetWasm.UI app).
 
-> **Status: 0.25, an early but usable release.** The packages are on NuGet and the framework is
+> **Status: 0.26, an early but usable release.** The packages are on NuGet and the framework is
 > tested in Chromium, Firefox and WebKit. The public API may still change in 0.x releases; every
 > change is listed in the [CHANGELOG](CHANGELOG.md). See
 > [Compatibility and versioning](docs/compatibility.md).

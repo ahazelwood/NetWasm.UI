@@ -2,6 +2,8 @@
 NetWasm.UI.Server.ServerRenderOptions
 NetWasm.UI.Server.ServerRenderOptions.BasePath.get -> string?
 NetWasm.UI.Server.ServerRenderOptions.BasePath.set -> void
+NetWasm.UI.Server.ServerRenderOptions.Page.get -> string?
+NetWasm.UI.Server.ServerRenderOptions.Page.set -> void
 NetWasm.UI.Server.ServerRenderOptions.Path.get -> string!
 NetWasm.UI.Server.ServerRenderOptions.Path.set -> void
 NetWasm.UI.Server.ServerRenderOptions.QueueTimeout.get -> System.TimeSpan
