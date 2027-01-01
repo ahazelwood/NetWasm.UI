@@ -6,13 +6,19 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Changed
+
+- New apps from the `netwasm-ui` and `netwasm-ui-hosted` templates publish versioned files in Release, so a deployment
+  reaches visitors without clearing a cache. Existing apps don't change. To turn it off, remove
+  `NetWasmUIVersionedFiles` from the project file. See [Versioned files](docs/deployment.md#versioned-files).
+
 ## [0.26.0] - 2027-01-01
 
 ### Added
 
 - Versioned files: `NetWasmUIVersionedFiles=true` publishes the files a page loads into `v/<version>/`, so after a
   deployment a normal reload gets the whole new app and hosts can let browsers keep that folder for a year.
-  `MapNetWasmUI` sends the headers. The app templates turn it on for Release. Off by default for existing apps. See
+  `MapNetWasmUI` sends the headers. Off by default. See
   [Versioned files](docs/deployment.md#versioned-files).
 - `AppVersion` tells an open page that another version is online (`Watch`, `UpdateAvailable`, `UpdateRequired`,
   `CheckAsync`, `Reload`, `ReloadOr`, `TryAutoReload`), and `TestRenderer.DeployNewVersion` tests that. An app that passes its own modules
