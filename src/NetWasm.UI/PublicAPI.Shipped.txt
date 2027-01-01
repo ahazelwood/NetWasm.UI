@@ -2,6 +2,7 @@
 NetWasm.UI.Anchor
 NetWasm.UI.Anchor.Anchor() -> void
 NetWasm.UI.App
+NetWasm.UI.AppVersion
 NetWasm.UI.Attr
 NetWasm.UI.BindOptions
 NetWasm.UI.BindOptions.After.get -> System.Action?
@@ -584,6 +585,14 @@ NetWasm.UI.TextNode
 NetWasm.UI.TextNode.TextNode(System.Func<string?>! text) -> void
 NetWasm.UI.TextNode.TextNode(string! text) -> void
 NetWasm.UI.UserTime
+NetWasm.UI.VersionNotice
+NetWasm.UI.VersionNotice.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.VersionNotice.ChildContent.set -> void
+NetWasm.UI.VersionNotice.Interval.get -> System.TimeSpan?
+NetWasm.UI.VersionNotice.Interval.set -> void
+NetWasm.UI.VersionNotice.Required.get -> NetWasm.UI.Slot?
+NetWasm.UI.VersionNotice.Required.set -> void
+NetWasm.UI.VersionNotice.VersionNotice() -> void
 abstract NetWasm.UI.Component.Build() -> NetWasm.UI.Node!
 abstract NetWasm.UI.Forms.FormField.Dirty.get -> bool
 abstract NetWasm.UI.Forms.FormField.Error.get -> string?
@@ -655,6 +664,15 @@ static NetWasm.UI.App.Mount(NetWasm.UI.Component! root, string! selector, NetWas
 static NetWasm.UI.App.OnError.get -> System.Action<System.Exception!>?
 static NetWasm.UI.App.OnError.set -> void
 static NetWasm.UI.App.Unmount() -> void
+static NetWasm.UI.AppVersion.CheckAsync() -> System.Threading.Tasks.Task<bool>!
+static NetWasm.UI.AppVersion.Current.get -> string?
+static NetWasm.UI.AppVersion.Name.get -> string?
+static NetWasm.UI.AppVersion.Reload() -> void
+static NetWasm.UI.AppVersion.ReloadOr(System.Action! otherwise) -> void
+static NetWasm.UI.AppVersion.TryAutoReload() -> bool
+static NetWasm.UI.AppVersion.UpdateAvailable.get -> NetWasm.UI.Reactive.IReadOnlySignal<bool>!
+static NetWasm.UI.AppVersion.UpdateRequired.get -> NetWasm.UI.Reactive.IReadOnlySignal<bool>!
+static NetWasm.UI.AppVersion.Watch(System.TimeSpan? interval = null) -> System.IDisposable!
 static NetWasm.UI.Attr.BoolProperty(string! name, System.Func<bool>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Attr.Dynamic(string! name, System.Func<string?>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Attr.Property(string! name, System.Func<string!>! value) -> NetWasm.UI.Attr!
@@ -722,6 +740,7 @@ static NetWasm.UI.Html.A(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Ele
 static NetWasm.UI.Html.ActiveElementId() -> int
 static NetWasm.UI.Html.After(int milliseconds, System.Action! action) -> System.IDisposable!
 static NetWasm.UI.Html.Alt(string! value) -> NetWasm.UI.Attr!
+static NetWasm.UI.Html.Asset(string! path) -> string!
 static NetWasm.UI.Html.Attr(string! name, System.Func<string?>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Attr(string! name, string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Autofocus() -> NetWasm.UI.Attr!
@@ -907,6 +926,7 @@ static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Func<System.Threa
 static NetWasm.UI.TemplateRuntime.AfterCall(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.AnimatedChain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.AnimatedMatch(System.Func<object?[]?>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.AssetSet(string! value) -> string!
 static NetWasm.UI.TemplateRuntime.Assign<T>(System.Func<T>! get, System.Action<T>! set) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.AttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
