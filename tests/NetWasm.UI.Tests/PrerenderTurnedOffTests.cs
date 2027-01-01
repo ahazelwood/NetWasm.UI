@@ -135,6 +135,36 @@ public sealed class PrerenderTurnedOffTests : IDisposable
         Assert.NotEqual(0, Run("site", [NoNode, "-p:NetWasmUIPreload=false"]).Code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_the_app_names_for_the_preload_links_is_the_one_that_has_them(bool fullPath)
+    {
+        var start = Page.Replace("Shop", "Start", StringComparison.Ordinal);
+        Write("client/site/start.html", start);
+        File.SetLastWriteTimeUtc(Full("client/site/start.html"), DateTime.UtcNow.AddHours(-1));
+        Publish("site", On);
+        Assert.Contains("nwui:preload", Read("site/index.html"));
+        Assert.Equal(start, Read("site/start.html"));
+
+        var named = "-p:NetWasmUIPreloadHtml=" + (fullPath ? Full("site/start.html") : "../site/start.html");
+        Publish("site", named);
+        var html = Read("site/start.html");
+        Assert.Equal(2, html.Split("<!-- nwui:preload -->").Length);
+        Assert.Contains("href=\"/browser/Shop.mjs\"", html);
+        Assert.Equal(Page, Read("site/index.html").TrimEnd());
+        Assert.DoesNotContain("nwui:", Read("site/about.html"));
+        Assert.DoesNotContain("nwui:", Read("site/404.html"));
+
+        // Nothing to remove, so no Node: no such program.
+        Publish("site", named, "-p:NetWasmUIPrerenderNode=no-such-node");
+        Assert.Equal(html, Read("site/start.html"));
+
+        Publish("site", named, "-p:NetWasmUIPreload=false");
+        Assert.Equal(start, Read("site/start.html").TrimEnd());
+        Assert.Equal(Page, Read("site/index.html").TrimEnd());
+    }
+
     [Fact]
     public void A_folder_that_was_rolled_back_is_left_as_it_is()
     {
