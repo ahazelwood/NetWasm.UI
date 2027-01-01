@@ -20,6 +20,7 @@ NetWasm.UI.Testing.TestRenderer
 NetWasm.UI.Testing.TestRenderer.AdvanceTime(int milliseconds) -> void
 NetWasm.UI.Testing.TestRenderer.Change(NetWasm.UI.Testing.TestElement! element, string! value) -> void
 NetWasm.UI.Testing.TestRenderer.Click(NetWasm.UI.Testing.TestElement! element) -> void
+NetWasm.UI.Testing.TestRenderer.DeployNewVersion(bool required = false) -> void
 NetWasm.UI.Testing.TestRenderer.Dispatch(NetWasm.UI.Testing.TestElement! element, NetWasm.UI.DomEvent e) -> void
 NetWasm.UI.Testing.TestRenderer.DispatchDocument(NetWasm.UI.DomEvent e) -> void
 NetWasm.UI.Testing.TestRenderer.DispatchWindow(NetWasm.UI.DomEvent e) -> void
@@ -31,6 +32,7 @@ NetWasm.UI.Testing.TestRenderer.Focused.get -> NetWasm.UI.Testing.TestElement?
 NetWasm.UI.Testing.TestRenderer.Html.get -> string!
 NetWasm.UI.Testing.TestRenderer.Input(NetWasm.UI.Testing.TestElement! element, string! value) -> void
 NetWasm.UI.Testing.TestRenderer.KeyDown(NetWasm.UI.Testing.TestElement! element, string! key, NetWasm.UI.EventModifiers modifiers = NetWasm.UI.EventModifiers.None) -> void
+NetWasm.UI.Testing.TestRenderer.Reloads.get -> int
 NetWasm.UI.Testing.TestRenderer.ResetForm(NetWasm.UI.Testing.TestElement! form) -> void
 NetWasm.UI.Testing.TestRenderer.Scroll(NetWasm.UI.Testing.TestElement! element, double left, double top, double scrollHeight = 0) -> void
 NetWasm.UI.Testing.TestRenderer.ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0) -> void
