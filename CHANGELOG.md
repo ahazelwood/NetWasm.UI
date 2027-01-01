@@ -6,6 +6,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Changed
+
+- New apps from the `netwasm-ui` and `netwasm-ui-hosted` templates publish versioned files in Release, so a deployment
+  reaches visitors without clearing a cache. Existing apps don't change. To turn it off, remove
+  `NetWasmUIVersionedFiles` from the project file. See [Versioned files](docs/deployment.md#versioned-files).
+
 ## [0.26.0] - 2027-01-01
 
 ### Added
