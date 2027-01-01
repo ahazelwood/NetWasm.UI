@@ -196,6 +196,26 @@ public sealed class VersionedFilesTests(VersionedBuildsFixture builds) : IAsyncL
     }
 
     [Fact]
+    public async Task Turning_prerendering_and_preload_links_off_removes_them_from_the_same_folder()
+    {
+        var routing = Path.Combine(AppServerFixture.FindRepoRoot(), "samples", "Routing");
+        site.Folder = Path.Combine(builds.Root, "bare");
+        string[] pages = ["index.html", "about.html", "404.html"];
+        string Html(string name) => File.ReadAllText(Path.Combine(site.Folder, name));
+        await AppServerFixture.PublishAloneAsync(routing, site.Folder, "-p:NetWasmUIVersionedFiles=false", "-p:NetWasmOptimization=O1");
+        Assert.All(pages, name => Assert.Contains("nwui:preload", Html(name)));
+        Assert.Contains("nwui:prerender", Html("about.html"));
+
+        await AppServerFixture.PublishAloneAsync(routing, site.Folder, "-p:NetWasmUIVersionedFiles=false", "-p:NetWasmOptimization=O1", "-p:NetWasmUIPrerender=false", "-p:NetWasmUIPreload=false");
+        Assert.All(pages, name => Assert.DoesNotContain("nwui:", Html(name)));
+        Assert.Equal(Html("index.html"), Html("about.html"));
+        await page.GotoAsync("/about.html");
+        await Expect(page.Locator("#app > *").First).ToBeVisibleAsync();
+        Assert.Empty(site.Missing);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task An_app_below_the_root_is_versioned_too()
     {
         site.Base = "/shop/";

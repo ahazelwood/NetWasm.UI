@@ -57,7 +57,8 @@ The pieces of an app built with code splitting (`<App>.<piece>.lazy.wasm`) get n
 when first used, or with `PreloadLazy`/`PreloadLazyOn` (see [Lazy routes and views](code-splitting.md)).
 Nor do the runtime modules that only run in Web Workers or load when first needed.
 
-The block is regenerated on every publish, because the runtime chunk names are content-hashed.
+The block is regenerated on every publish, because the runtime chunk names are content-hashed. With
+`NetWasmUIPreload` set to `false`, the next publish to the same folder removes it.
 Links start with `/`, or are relative when the page has a `<base href>`.
 
 | Property | Default | Meaning |
@@ -176,7 +177,7 @@ NetWasm bundles, and falls back to `node` on the `PATH` (22 or later).
 
 | Property | Default | Meaning |
 |---|---|---|
-| `NetWasmUIPrerender` | `false` | Set to `true` to prerender. |
+| `NetWasmUIPrerender` | `false` | Set to `true` to prerender. Turned off again, the next publish to the same folder removes the content from the pages; the page of another route stays, without it. |
 | `NetWasmUIPrerenderRoute` items | | Extra routes. `Output` metadata picks the file. |
 | `NetWasmUIPrerenderRoutes` | | The same as a `;`-separated property, e.g. `-p:NetWasmUIPrerenderRoutes="/about%3B/blog"`. |
 | `NetWasmUIPrerenderHtml` | `index.html` | The page to render into (in the publish folder). |

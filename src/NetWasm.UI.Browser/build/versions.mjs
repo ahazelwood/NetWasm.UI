@@ -9,6 +9,8 @@
 //   node versions.mjs --dir <new folder> --previous <folder of the last publish> --files <list> [the options above]
 //   node versions.mjs --dir <published folder> --rollback <version or its name>
 //   node versions.mjs --dir <publish dir> --off      versioned files were on for the last publish there, and are off now
+//   node versions.mjs --dir <publish dir> --clean [--keep-prerendered]
+//                     the same for prerendering and the preload links, or with --keep-prerendered for the links only
 //
 // The first line of nwui.version.txt is the current version, which the targets read.
 
@@ -492,6 +494,25 @@ function checkScript(path, source) {
   }
 }
 
+// What the last publish put in a page. A page without the marker is the app's own, and may have the attribute in its text.
+const withoutPrerendered = html => (html.search(PRERENDERED) < 0 ? html : strip(html));
+
+// Publishing copies a file only if it is newer than the one in the folder, and a page that got its prerendered content or
+// preload links there is newer than its source. Left as it is, it would keep showing the old content, or ask for files that
+// are gone. The page of another route stays, without them: nothing tells whether the app has a page of its own there.
+function cleanPages(a, dir) {
+  checkNotRolledBack(dir);
+  const prerendered = a["keep-prerendered"];
+  for (const path of filesIn(dir, generated).filter(isPage)) {
+    const before = readFileSync(join(dir, path), "utf8");
+    const after = (prerendered ? before : withoutPrerendered(before)).replace(PRELOAD_BLOCK, "");
+    if (after === before) continue;
+    writeFileSync(join(dir, path), after);
+    dropStaleCopies(dir, [path]);
+  }
+  if (!prerendered) for (const extension of ["", ".br", ".gz"]) rmSync(join(dir, HYDRATE_FILE + extension), { force: true });
+}
+
 // Publishing copies a file only if it is newer than the one in the folder, and the scripts and pages this script wrote are
 // newer than their sources. Left as they are, they would keep starting the app of the last version.
 function turnOff(dir) {
@@ -504,7 +525,7 @@ function turnOff(dir) {
     if (!isScript(path) && !isPage(path)) continue;
     const before = readFileSync(join(dir, path), "utf8");
     // The targets that run next add the preload links and prerendered content for the new app, if they are on.
-    const after = isPage(path) ? strip(unversioned(before)).replace(PRELOAD_BLOCK, "") : unversioned(before);
+    const after = isPage(path) ? withoutPrerendered(unversioned(before)).replace(PRELOAD_BLOCK, "") : unversioned(before);
     if (after === before) continue;
     // Not write(): a compressed copy of the source, which the app has of its own, is right again.
     writeFileSync(join(dir, path), after);
@@ -650,6 +671,7 @@ try {
   if (args.rollback !== undefined) rollback(args, dir);
   else if (args.files !== undefined) publishFiles(args, dir);
   else if (args.off) turnOff(dir);
+  else if (args.clean) cleanPages(args, dir);
   else publish(args, dir);
 } catch (e) {
   if (!(e instanceof PublishError)) throw e;

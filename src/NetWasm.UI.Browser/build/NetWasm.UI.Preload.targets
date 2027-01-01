@@ -44,6 +44,40 @@
                       Lines="$(_NwUiHtml.TrimEnd())" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
+  <!-- Prerendering or the preload links are off, and the last publish to this folder had them on: the page there is newer
+       than its source, so publishing left it. Only then Node runs; a page is known by the markers in it. -->
+  <Target Name="_NwUiListPages"
+          Condition="('$(NetWasmUIPrerender)' != 'true' or '$(NetWasmUIPreload)' == 'false') and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
+    <PropertyGroup>
+      <_NwUiPreloadPage>$(NetWasmUIPreloadHtml)</_NwUiPreloadPage>
+      <_NwUiPreloadPage Condition="'$(_NwUiPreloadPage)' == ''">$(PublishDir)index.html</_NwUiPreloadPage>
+      <_NwUiPreloadPage Condition="'$(NetWasmUIPreload)' != 'false'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(_NwUiPreloadPage)'))</_NwUiPreloadPage>
+      <_NwUiPreloadPage Condition="'$(NetWasmUIPreload)' == 'false'"></_NwUiPreloadPage>
+    </PropertyGroup>
+    <ItemGroup>
+      <_NwUiPage Include="$(PublishDir)**\*.html;$(PublishDir)**\*.htm" Exclude="$(PublishDir)v\**;$(PublishDir)browser\**" />
+    </ItemGroup>
+  </Target>
+  <!-- Once for each page, by way of a property: in a function, a name with a quote in it would end the text. -->
+  <Target Name="_NwUiFindOldPages" DependsOnTargets="_NwUiListPages" Outputs="%(_NwUiPage.FullPath)">
+    <PropertyGroup>
+      <_NwUiPageFile>%(_NwUiPage.FullPath)</_NwUiPageFile>
+      <_NwUiPageText></_NwUiPageText>
+      <_NwUiPageText Condition="'@(_NwUiPage)' != ''">$([System.IO.File]::ReadAllText($(_NwUiPageFile)))</_NwUiPageText>
+      <_NwUiOldPages Condition="'$(NetWasmUIPrerender)' != 'true' and $(_NwUiPageText.Contains('&lt;!--nwui:prerender--&gt;'))">true</_NwUiOldPages>
+      <!-- With the links on, the page that gets them has them made again; any other got them with its prerendered content. -->
+      <_NwUiOldPages Condition="'$(_NwUiPageFile)' != '$(_NwUiPreloadPage)' and $(_NwUiPageText.Contains('&lt;!-- nwui:preload --&gt;'))">true</_NwUiOldPages>
+    </PropertyGroup>
+  </Target>
+  <Target Name="NetWasmUICleanPages" AfterTargets="Publish" BeforeTargets="NetWasmUIInjectPreloads" DependsOnTargets="_NwUiFindOldPages;_NwUiFindVersionsNode">
+    <PropertyGroup>
+      <_NwUiKeepPrerendered Condition="'$(NetWasmUIPrerender)' == 'true'"> --keep-prerendered</_NwUiKeepPrerendered>
+    </PropertyGroup>
+    <Exec Condition="'$(_NwUiOldPages)' == 'true'"
+          Command="&quot;$(_NwUiVersionsNode)&quot; &quot;$(MSBuildThisFileDirectory)versions.mjs&quot; --dir &quot;$(_NwUiVersionsDir)&quot; --clean$(_NwUiKeepPrerendered)"
+          CustomErrorRegularExpression="^NetWasm\.UI versions error:" StandardOutputImportance="normal" />
+  </Target>
+
   <!-- Opt-in versioned files (NetWasmUIVersionedFiles=true), after the preload links and before prerendering. -->
   <Import Project="$(MSBuildThisFileDirectory)NetWasm.UI.Versions.targets" />
 

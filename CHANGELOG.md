@@ -12,6 +12,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   reaches visitors without clearing a cache. Existing apps don't change. To turn it off, remove
   `NetWasmUIVersionedFiles` from the project file. See [Versioned files](docs/deployment.md#versioned-files).
 
+### Fixed
+
+- After turning off `NetWasmUIPrerender` or `NetWasmUIPreload`, a publish to the same folder left the old content or
+  preload links in the pages, until `index.html` itself changed. The next publish now removes them, and the compressed
+  copies of such a page.
+
 ## [0.26.0] - 2027-01-01
 
 ### Added
